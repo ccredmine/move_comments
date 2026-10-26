@@ -7,7 +7,7 @@ Redmine::Plugin.register :redmine_move_comments do
   description 'Redmine move comments plugin'
   version '0.2.1'
   requires_redmine :version_or_higher => '6.0.0'
-  url 'https://github.com/leanderkretschmer/redmine_move_comments'
+  url 'https://github.com/ccredmine/move_comments'
   author_url 'https://github.com/leanderkretschmer'
   
   settings :default => {
