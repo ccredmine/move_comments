@@ -1,0 +1,444 @@
+require File.expand_path('../test_helper', __dir__)
+
+# Bestandstests des Verschiebe-Hooks ohne Controller (F42: Aufruf aus fremdem Code):
+# F25 bis F29, F32, F34, F36 bis F40, F43 und die Hook-Teile von F05, F37, F38.
+# Alle Tests halten den Ist-Zustand von c250e21 fest, auch fehlerhaftes Verhalten.
+class MoveCommentsHooksTest < MoveCommentsUnitTestCase
+  ISSUE_SOURCE = 1
+  ISSUE_TARGET = 2
+
+  def setup
+    super
+    mc_settings
+    @listener = mc_listener
+    @source_issue = Issue.find(ISSUE_SOURCE)
+    @target_issue = Issue.find(ISSUE_TARGET)
+  end
+
+  # Ruft den Controller-Hook so auf, wie der Kern es tut (Journal plus Parameter-Hash)
+  def move!(journal, target_id)
+    @listener.controller_journals_edit_post(journal: journal, params: { 'new_issue_id' => target_id.to_s })
+  end
+
+  def capture_log
+    io = StringIO.new
+    logger = ActiveSupport::Logger.new(io)
+    broadcast = Rails.logger.respond_to?(:broadcast_to)
+    Rails.logger.broadcast_to(logger) if broadcast
+    yield
+    [io.string, broadcast]
+  ensure
+    Rails.logger.stop_broadcasting_to(logger) if broadcast
+  end
+
+  # ---- F05: Formular-Hook ohne Hook-Kontext ----------------------------------------------
+
+  test 'F05 Formular-Hook ohne Controller im Kontext liefert eine leere Zeichenkette' do
+    assert_equal '', @listener.view_journals_notes_form_after_notes({})
+    assert_equal '', @listener.view_journals_notes_form_after_notes(controller: nil, journal: Journal.new)
+  end
+
+  # ---- F43: Normalfall ohne Ziel-ID -------------------------------------------------------
+
+  test 'F43 Ohne Ziel-ID wird nichts verschoben, wrong_new_issue_id ist nil, Accessor ist am Journal definiert' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} bleibt")
+    assert_no_difference 'Journal.count' do
+      assert_nil @listener.controller_journals_edit_post(journal: journal, params: {})
+    end
+    assert Journal.method_defined?(:wrong_new_issue_id)
+    assert_nil journal.wrong_new_issue_id
+    assert_equal @source_issue.id, Journal.find(journal.id).journalized_id
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'F43 Leerer String als Ziel-ID gilt als nicht gesetzt (present? falsch)' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} leere ID")
+    assert_no_difference 'Journal.count' do
+      @listener.controller_journals_edit_post(journal: journal, params: { 'new_issue_id' => '   ' })
+    end
+    assert_nil journal.wrong_new_issue_id
+  end
+
+  test 'F43 Ohne Journal oder ohne Parameter kehrt der Hook still zurueck' do
+    assert_nil @listener.controller_journals_edit_post({})
+    assert_nil @listener.controller_journals_edit_post(journal: Journal.new)
+    assert_nil @listener.controller_journals_edit_post(params: { 'new_issue_id' => '2' })
+  end
+
+  # ---- F25/F26/F27: Verschieben, neues Journal -------------------------------------------
+
+  test 'F25 F26 Verschieben legt ein neues Journal im Zielticket an und uebernimmt notes, user_id, created_on' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} verschobener Kommentar"
+    created = Time.zone.parse('2025-03-04 10:11:12')
+    journal = mc_journal(@source_issue, notes, user: User.find(3), created_on: created)
+    old_id = journal.id
+
+    move!(journal, ISSUE_TARGET)
+
+    moved = mc_moved_journals(@target_issue, notes)
+    assert_equal 1, moved.size
+    new_journal = moved.first
+    assert_not_equal old_id, new_journal.id
+    assert_equal 'Issue', new_journal.journalized_type
+    assert_equal ISSUE_TARGET, new_journal.journalized_id
+    assert_equal 3, new_journal.user_id
+    assert_equal created.to_i, new_journal.created_on.to_i
+    assert_equal false, new_journal.private_notes
+    assert_nil Journal.find_by(id: old_id)
+    assert journal.destroyed?
+  end
+
+  test 'F26 Private Kennzeichnung bleibt erhalten, ohne Rechtepruefung im Zielprojekt (Q01)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} privat"
+    journal = mc_journal(@source_issue, notes, private_notes: true)
+    move!(journal, 4) # Ticket 4 liegt im privaten Projekt 2, ohne dass hier irgendein Recht geprueft wird
+
+    moved = mc_moved_journals(Issue.find(4), notes)
+    assert_equal 1, moved.size
+    assert moved.first.private_notes
+  end
+
+  test 'F27 Neue Journal-ID, updated_on gleich Verschiebezeitpunkt, updated_by leer, Reaktionen nicht kopiert' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Zeitstempel"
+    created = 3.days.ago.change(usec: 0)
+    journal = mc_journal(@source_issue, notes, created_on: created)
+    journal.update_columns(updated_by_id: 2)
+    Reaction.create!(reactable: journal, user: User.find(3))
+    assert_equal 1, Reaction.where(reactable_type: 'Journal', reactable_id: journal.id).count
+
+    move!(journal, ISSUE_TARGET)
+
+    new_journal = mc_moved_journals(@target_issue, notes).first
+    assert_nil new_journal.updated_by_id
+    assert_operator new_journal.updated_on, :>, new_journal.created_on + 1.day
+    assert_in_delta Time.current.to_f, new_journal.updated_on.to_f, 60
+    assert_equal 0, Reaction.where(reactable_type: 'Journal', reactable_id: new_journal.id).count
+    assert_equal 0, Reaction.where(reactable_type: 'Journal', reactable_id: journal.id).count
+  end
+
+  test 'F25 Die Ziel-ID wird als Ganzzahl gelesen: 2abc landet in Ticket 2' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} 2abc"
+    journal = mc_journal(@source_issue, notes)
+    move!(journal, '2abc')
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    assert_nil journal.wrong_new_issue_id
+  end
+
+  # ---- F28: Anhaenge ---------------------------------------------------------------------
+
+  test 'F28 Anhang-Details werden mit dem Anhang ins Zielticket umgehaengt' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} mit Anhang"
+    journal = mc_journal(@source_issue, notes)
+    attachment, = mc_journal_attachment(journal, 'mc-anhang.txt')
+    assert_equal @source_issue, attachment.reload.container
+
+    move!(journal, ISSUE_TARGET)
+
+    attachment.reload
+    assert_equal 'Issue', attachment.container_type
+    assert_equal ISSUE_TARGET, attachment.container_id
+    new_journal = mc_moved_journals(@target_issue, notes).first
+    detail = new_journal.details.to_a.find { |d| d.property == 'attachment' }
+    assert detail
+    assert_equal attachment.id.to_s, detail.prop_key
+    assert_equal 'mc-anhang.txt', detail.value
+    assert_equal 0, JournalDetail.where(journal_id: journal.id).count
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'F28 Existiert der Anhang nicht mehr, bleibt das Detail am Quell-Journal liegen' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Anhang geloescht"
+    journal = mc_journal(@source_issue, notes)
+    JournalDetail.create!(journal: journal, property: 'attachment', prop_key: '999999', value: 'weg.txt')
+
+    move!(journal, ISSUE_TARGET)
+
+    new_journal = mc_moved_journals(@target_issue, notes).first
+    assert_empty new_journal.details.to_a
+    remaining = Journal.find(journal.id)
+    assert_equal 1, remaining.details.count
+    assert_equal '999999', remaining.details.first.prop_key
+  end
+
+  # ---- F29: Quell-Journal ---------------------------------------------------------------
+
+  test 'F29 Ohne Details wird das Quell-Journal zerstoert' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} zerstoert")
+    move!(journal, ISSUE_TARGET)
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'F29 Mit weiteren Details bleibt das Quell-Journal bestehen, nur notes wird nil' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Statuswechsel bleibt"
+    created = 2.days.ago.change(usec: 0)
+    journal = mc_journal(@source_issue, notes, user: User.find(3), private_notes: false, created_on: created)
+    JournalDetail.create!(journal: journal, property: 'attr', prop_key: 'status_id', old_value: '1', value: '2')
+
+    move!(journal, ISSUE_TARGET)
+
+    source = Journal.find(journal.id)
+    assert_nil source.notes
+    assert_equal 1, source.details.count
+    assert_equal 3, source.user_id
+    assert_equal created.to_i, source.created_on.to_i
+    assert_equal false, source.private_notes
+    assert_equal @source_issue.id, source.journalized_id
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+  end
+
+  # ---- F32: Folge-Hook -----------------------------------------------------------------
+
+  test 'F32 Nach dem Verschieben wird move_comments_after_journal_move mit Quelle, neuem Journal und Zielticket gerufen' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Folge-Hook"
+    journal = mc_journal(@source_issue, notes)
+
+    move!(journal, ISSUE_TARGET)
+
+    call = MoveCommentsTestRecorder.calls.last
+    assert call, 'Der Hook move_comments_after_journal_move wurde nicht aufgerufen'
+    assert_equal %i[new_journal source_journal target_issue], call.keys.sort
+    assert_equal journal.id, call[:source_journal].id
+    assert call[:source_journal].destroyed?
+    assert_equal @target_issue, call[:target_issue]
+    assert_equal notes, call[:new_journal].notes
+    assert_equal ISSUE_TARGET, call[:new_journal].journalized_id
+    assert_not call.key?(:controller)
+    assert_not call.key?(:request)
+  end
+
+  # ---- F34: Sonderfaelle ohne Pruefung -------------------------------------------------------
+
+  test 'F34 Ziel gleich Quellticket: neue ID, altes Journal zerstoert, Anzahl bleibt gleich' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} gleiches Ticket"
+    journal = mc_journal(@source_issue, notes)
+    old_id = journal.id
+    before = Journal.where(journalized_id: ISSUE_SOURCE, journalized_type: 'Issue').count
+
+    move!(journal, ISSUE_SOURCE)
+
+    assert_equal before, Journal.where(journalized_id: ISSUE_SOURCE, journalized_type: 'Issue').count
+    assert_nil Journal.find_by(id: old_id)
+    assert_not_equal old_id, mc_moved_journals(@source_issue, notes).first.id
+  end
+
+  test 'F34 Geschlossenes Zielticket und Ticket in privatem Projekt werden ohne Pruefung akzeptiert' do
+    closed = Issue.find(8)
+    assert closed.closed?
+    notes = "#{MoveCommentsTestSupport::PREFIX} geschlossen"
+    move!(mc_journal(@source_issue, notes), closed.id)
+    assert_equal 1, mc_moved_journals(closed, notes).size
+
+    private_project_issue = Issue.find(6)
+    assert_not private_project_issue.project.is_public?
+    notes2 = "#{MoveCommentsTestSupport::PREFIX} privates Projekt"
+    move!(mc_journal(@source_issue, notes2), private_project_issue.id)
+    assert_equal 1, mc_moved_journals(private_project_issue, notes2).size
+  end
+
+  # ---- F35: Nebenwirkungen des Kerns --------------------------------------------------------
+
+  test 'F35 Das neue Journal loest die Kern-Benachrichtigung zum Zielticket aus (Q02)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Benachrichtigung"
+    journal = mc_journal(@source_issue, notes)
+    ActionMailer::Base.deliveries.clear
+
+    with_settings notified_events: %w[issue_updated] do
+      move!(journal, ISSUE_TARGET)
+    end
+
+    mails = ActionMailer::Base.deliveries
+    assert_operator mails.size, :>=, 1, 'Es wurde keine Kern-Benachrichtigung erzeugt'
+    assert(mails.all? { |m| m.subject.include?("##{ISSUE_TARGET}]") })
+    assert(mails.none? { |m| m.subject.include?("##{ISSUE_SOURCE}]") })
+    recipients = mails.flat_map { |m| Array(m.to) + Array(m.cc) + Array(m.bcc) }
+    assert_includes recipients, User.find(3).mail # dem Zielticket 2 zugewiesen
+    assert(mails.all? { |m| m.body.to_s.include?(notes) || m.parts.any? { |p| p.body.to_s.include?(notes) } })
+  end
+
+  test 'F35 Der Kommentarautor wird als Beobachter des Zieltickets eingetragen (add_watcher des Kerns)' do
+    target = Issue.find(7)
+    Watcher.where(watchable_type: 'Issue', watchable_id: target.id).delete_all
+    mc_grant_note_permissions
+    Role.find(1).add_permission!(:add_issue_watchers)
+    author = User.find(2)
+    author.pref.auto_watch_on = %w[issue_contributed_to]
+    author.pref.save!
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Beobachter", user: author)
+    assert_not Issue.find(target.id).watched_by?(author)
+
+    move!(journal, target.id)
+
+    assert Issue.find(target.id).watched_by?(author)
+  end
+
+  # ---- F36: keine Protokollierung ------------------------------------------------------------
+
+  test 'F36 Kein Verschiebe-Journal, keine neuen Details und keine Plugin-Logzeile' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} still"
+    journal = mc_journal(@source_issue, notes)
+    journals_before = Journal.count
+    details_before = JournalDetail.count
+    max_id = Journal.maximum(:id)
+
+    log, captured = capture_log { move!(journal, ISSUE_TARGET) }
+
+    assert_equal journals_before, Journal.count # eines weg, eines neu, sonst nichts
+    assert_equal details_before, JournalDetail.count
+    created = Journal.where('id > ?', max_id).to_a
+    assert_equal [notes], created.map(&:notes)
+    assert_not_includes log, '[MoveComments]' if captured
+  end
+
+  # ---- F38: ungueltige Ziel-ID ----------------------------------------------------------------
+
+  test 'F38 Ungueltige Ziel-IDs werden gemerkt, nichts wird verschoben, kein Folge-Hook' do
+    ['99999999', 'abc', '#2', '-5'].each do |bad|
+      notes = "#{MoveCommentsTestSupport::PREFIX} falsche ID #{bad}"
+      journal = mc_journal(@source_issue, notes)
+      assert_no_difference 'Journal.count' do
+        move!(journal, bad)
+      end
+      assert_equal bad, journal.wrong_new_issue_id, "ID #{bad.inspect}"
+      assert_equal @source_issue.id, Journal.find(journal.id).journalized_id
+      assert_equal notes, Journal.find(journal.id).notes
+    end
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  # ---- F39: neues Journal nicht speicherbar ---------------------------------------------------
+
+  test 'F39 Leere Notiz: Das neue Journal wird nicht gespeichert, kein Folge-Hook, keine Meldung, Quelle bleibt' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} wird geleert")
+    journal.update_columns(notes: '')
+
+    assert_no_difference 'Journal.count' do
+      assert_nil move!(journal, ISSUE_TARGET)
+    end
+    assert_nil journal.wrong_new_issue_id
+    assert_not_nil Journal.find_by(id: journal.id)
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'F39 Bei leerer Notiz werden auch Anhaenge nicht umgehaengt' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Anhang ohne Text")
+    attachment, = mc_journal_attachment(journal, 'mc-bleibt.txt')
+    journal.update_columns(notes: '')
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal ISSUE_SOURCE, attachment.reload.container_id
+    assert_equal 1, JournalDetail.where(journal_id: journal.id).count
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  # ---- F40: keine Transaktion, keine Fehlerbehandlung -------------------------------------------
+
+  test 'F40 Fehler beim Umhaengen eines Anhangs hinterlaesst einen Teilzustand (keine Transaktion, Altverhalten)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Teilzustand"
+    journal = mc_journal(@source_issue, notes)
+    attachment, = mc_journal_attachment(journal, 'mc-teil.txt')
+
+    JournalDetail.stub(:create!, ->(*_args, **_kw) { raise 'simulierter Fehler beim Anlegen des Details' }) do
+      assert_raises(RuntimeError) { move!(journal, ISSUE_TARGET) }
+    end
+
+    # Neues Journal existiert bereits im Ziel, Quelle besteht weiter, Anhang ist schon umgehaengt,
+    # sein Detail haengt aber noch am Quell-Journal: kein Rollback.
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    assert_not_nil Journal.find_by(id: journal.id)
+    assert_equal ISSUE_TARGET, attachment.reload.container_id
+    assert_equal 1, JournalDetail.where(journal_id: journal.id, property: 'attachment').count
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'F40 Ein Fehler im Listener von move_comments_after_journal_move bricht nach dem Verschieben ab' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Listener-Fehler"
+    journal = mc_journal(@source_issue, notes)
+    MoveCommentsTestRecorder.raise_error = true
+
+    assert_raises(RuntimeError) { move!(journal, ISSUE_TARGET) }
+
+    assert_equal 1, MoveCommentsTestRecorder.calls.size
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  # ---- F42: Aufruf aus fremdem Code -----------------------------------------------------------
+
+  test 'F42 Aufruf ueber Redmine::Hook.call_hook ohne Controller verschiebt, ohne das Journal zu bearbeiten' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} fremder Aufrufer"
+    journal = mc_journal(@source_issue, notes)
+    journal.update_columns(updated_by_id: nil)
+
+    Redmine::Hook.call_hook(:controller_journals_edit_post,
+                            journal: journal, params: { 'new_issue_id' => ISSUE_TARGET.to_s })
+
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    assert_nil Journal.find_by(id: journal.id)
+    assert_nil mc_moved_journals(@target_issue, notes).first.updated_by_id
+  end
+
+  test 'F42 Parameter duerfen auch ActionController::Parameters sein (Schluessel als String)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Parameters"
+    journal = mc_journal(@source_issue, notes)
+    @listener.controller_journals_edit_post(journal: journal,
+                                            params: ActionController::Parameters.new('new_issue_id' => ISSUE_TARGET.to_s))
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+  end
+
+  # ---- F37/F38: View-Hook am Ende der JS-Antwort (mit Attrappe als Controller) -----------------
+
+  class FakeController
+    attr_reader :rendered
+
+    def render_to_string(options)
+      @rendered = options
+      "PARTIAL #{options[:partial]} #{options[:locals][:wrong_new_issue_id]}"
+    end
+  end
+
+  test 'F37 Mit redirect_after_move=1 liefert der JS-Hook window.location auf das Zielticket' do
+    mc_settings('redirect_after_move' => '1')
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Weiterleitung")
+    move!(journal, ISSUE_TARGET)
+    assert_equal ISSUE_TARGET, journal.moved_to_issue_id
+
+    out = @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
+    assert_equal "window.location = '/issues/#{ISSUE_TARGET}';", out
+  end
+
+  test 'F37 Mit redirect_after_move=0 (Vorgabe) gibt es keine Weiterleitung und keine Ausgabe' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} ohne Weiterleitung")
+    move!(journal, ISSUE_TARGET)
+    assert_nil journal.respond_to?(:moved_to_issue_id) ? journal.moved_to_issue_id : nil
+    assert_nil @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
+  end
+
+  test 'F37 Ohne Verschieben (keine ID, ungueltige ID) keine Weiterleitung' do
+    mc_settings('redirect_after_move' => '1')
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} nichts")
+    move!(journal, '99999999')
+    assert_nil journal.respond_to?(:moved_to_issue_id) ? journal.moved_to_issue_id : nil
+    out = @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
+    assert_no_match(/window\.location/, out.to_s)
+  end
+
+  test 'F38 Bei ungueltiger ID rendert der JS-Hook das Fehler-Partial mit der falschen ID' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Fehleranzeige")
+    move!(journal, 'xyz')
+    controller = FakeController.new
+
+    out = @listener.view_journals_update_js_bottom(journal: journal, controller: controller)
+
+    assert_equal 'PARTIAL notes_error xyz', out
+    assert_equal 'notes_error', controller.rendered[:partial]
+  end
+
+  test 'F43 Ohne Fehler und ohne Weiterleitung liefert der JS-Hook nil (keine Ausgabe)' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} normal")
+    @listener.controller_journals_edit_post(journal: journal, params: {})
+    assert_nil @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
+    assert_nil @listener.view_journals_update_js_bottom(journal: journal)
+    assert_nil @listener.view_journals_update_js_bottom({})
+  end
+end
