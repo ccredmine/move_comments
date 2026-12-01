@@ -14,7 +14,7 @@ module RedmineMoveComments
       'show_commented_tickets' => '1',
       'show_project_info'      => '0',
       'redirect_after_move'    => '0',
-      # Vorgabe '0' = Verhalten des Altstands (c250e21); '1' schaltet die Korrektur aus 0.3.0 ein (Q05).
+      # Neue Schalter ab 0.4.0: '0' = Verhalten des Altstands (c250e21), '1' = Verhalten der Fehlerkorrekturen (Q05, Q01).
       'suppress_move_notifications' => '0',
       'require_private_note_permission_on_move' => '0'
     }.freeze
