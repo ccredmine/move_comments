@@ -6,8 +6,13 @@
 #
 # Klasse und Hook-Namen
 #   MoveCommentsHooks, :controller_journals_edit_post, :view_journals_notes_form_after_notes,
-#   :view_journals_update_js_bottom und der Hook, den das Plugin selbst ruft:
-#   :move_comments_after_journal_move (Kontext: source_journal, new_journal, target_issue).
+#   :view_journals_update_js_bottom und die beiden Hooks, die das Plugin selbst ruft (Kontext jeweils genau
+#   source_journal, new_journal, target_issue):
+#   - :move_comments_before_source_cleanup (K5b): INNERHALB der Transaktion, nach dem Umhaengen der Anhaenge und
+#     dem Neuladen des Quell-Journals, unmittelbar vor dem Aufraeumen (destroy bzw. Notiz leeren). Dort muss ein
+#     Plugin Daten umhaengen, die sonst mit dem Quell-Journal verloren gehen (z. B. before_destroy in sendmail).
+#     Ein Fehler im Listener rollt das ganze Verschieben zurueck und wird weitergereicht (alles oder nichts).
+#   - :move_comments_after_journal_move: nach dem Commit (siehe unten).
 #   Die private Methode move_journal_to_issue(source_journal, target_issue) wird von Tests der Nachbar-Plugins
 #   per send aufgerufen; Name und Argumente bleiben.
 #
@@ -281,6 +286,19 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     )
   end
 
+  # Meldet den Plugins der Nachbar-Daten, dass das Quell-Journal gleich aufgeraeumt wird (K5b). Laeuft innerhalb der
+  # Transaktion; die Listener sehen das neue Journal (gespeichert), die umgehaengten Anhaenge und das Quell-Journal
+  # noch unveraendert (Notiz und uebrige Details). Sie duerfen Daten umhaengen, aber das Quell-Journal nicht
+  # selbst zerstoeren.
+  def notify_before_cleanup(source_journal, new_journal, target_issue)
+    Redmine::Hook.call_hook(
+      :move_comments_before_source_cleanup,
+      source_journal: source_journal,
+      new_journal:    new_journal,
+      target_issue:   target_issue
+    )
+  end
+
   # Die Schritte des Verschiebens; muss innerhalb der Transaktion von move_journal_to_issue laufen.
   #
   # @return [Journal, nil] das neue Journal oder nil, wenn es nicht gespeichert werden konnte
@@ -293,6 +311,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     source_journal.reload
     relink_sendmail_dispatches(source_journal, new_journal, target_issue)
     relink_mail_handler_marker(source_journal, new_journal, target_issue)
+    notify_before_cleanup(source_journal, new_journal, target_issue)
     clean_up_source_journal(source_journal)
     touch_target_issue(target_issue)
     new_journal

@@ -344,6 +344,92 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_not call.key?(:request)
   end
 
+  # ---- K5b: Hook move_comments_before_source_cleanup --------------------------------------------
+
+  test 'K5b Der Hook before_source_cleanup bekommt genau source_journal, new_journal und target_issue' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} vor dem Aufraeumen"
+    journal = mc_journal(@source_issue, notes)
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal 1, MoveCommentsTestRecorder.before_calls.size
+    call = MoveCommentsTestRecorder.before_calls.first
+    assert_equal [:new_journal, :source_journal, :target_issue], call.keys.sort
+    assert_equal journal.id, call[:source_journal].id
+    assert_equal @target_issue, call[:target_issue]
+    assert_equal notes, call[:new_journal].notes
+    assert_equal ISSUE_TARGET, call[:new_journal].journalized_id
+    assert_not call.key?(:controller)
+    assert_not call.key?(:request)
+  end
+
+  test 'K5b Der Hook feuert vor dem destroy des Quell-Journals, in der Transaktion, vor dem Folge-Hook' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Zeitpunkt"
+    journal = mc_journal(@source_issue, notes)
+    baseline = ActiveRecord::Base.connection.open_transactions
+
+    move!(journal, ISSUE_TARGET)
+
+    state = MoveCommentsTestRecorder.before_states.first
+    assert state[:source_exists], 'Das Quell-Journal muss beim Hook noch existieren'
+    assert_equal notes, state[:source_notes]
+    assert state[:new_exists]
+    assert_operator state[:depth], :>, baseline
+    assert_equal %i[before after], MoveCommentsTestRecorder.events
+    assert_nil Journal.find_by(id: journal.id)
+    assert_predicate MoveCommentsTestRecorder.before_calls.first[:source_journal], :destroyed?
+  end
+
+  test 'K5b Der Hook feuert auch, wenn das Quell-Journal bestehen bleibt (Details uebrig, nur Notiz leeren)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Details bleiben"
+    journal = mc_journal(@source_issue, notes)
+    JournalDetail.create!(journal: journal, property: 'attr', prop_key: 'status_id', old_value: '1', value: '2')
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal 1, MoveCommentsTestRecorder.before_calls.size
+    state = MoveCommentsTestRecorder.before_states.first
+    assert_equal [true, notes, 1], [state[:source_exists], state[:source_notes], state[:source_details]]
+    assert_nil Journal.find(journal.id).notes
+  end
+
+  test 'K5b Der Hook sieht die schon umgehaengten Anhaenge und das neu geladene Quell-Journal' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Anhang vor Hook"
+    journal = mc_journal(@source_issue, notes)
+    attachment, = mc_journal_attachment(journal, 'mc-vor-hook.txt')
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal ISSUE_TARGET, attachment.reload.container_id
+    # Details des Anhangs sind beim Hook vom Quell-Journal entfernt und am neuen Journal angelegt
+    assert_equal 0, MoveCommentsTestRecorder.before_states.first[:source_details]
+    assert_equal 1, JournalDetail.where(journal_id: mc_moved_journals(@target_issue, notes).first.id, property: 'attachment').count
+  end
+
+  test 'K5b Der Hook feuert nicht, wenn nichts verschoben wird (Ziel gleich Quelle, unbekannt, leer, nicht speicherbar)' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} abgelehnt")
+    [ISSUE_SOURCE, 99_999_999, ''].each { |target| move!(journal, target) }
+    empty = Journal.new(journalized: @source_issue, user: User.find(2), notes: '')
+    empty.save!(validate: false)
+    move!(empty, ISSUE_TARGET)
+
+    assert_empty MoveCommentsTestRecorder.before_calls
+  end
+
+  test 'K5b Ein Fehler im Listener vor dem Aufraeumen rollt das Verschieben zurueck und wird weitergereicht' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Fehler vor Aufraeumen"
+    journal = mc_journal(@source_issue, notes)
+    attachment, = mc_journal_attachment(journal, 'mc-rollback-vor.txt')
+    MoveCommentsTestRecorder.before_raise_error = true
+
+    assert_raises(RuntimeError) { move!(journal, ISSUE_TARGET) }
+
+    assert_empty mc_moved_journals(@target_issue, notes)
+    assert_not_nil Journal.find_by(id: journal.id)
+    assert_equal ISSUE_SOURCE, attachment.reload.container_id
+    assert_empty MoveCommentsTestRecorder.calls, 'Der Folge-Hook darf nach einem Rollback nicht feuern'
+  end
+
   # ---- F34: Sonderfaelle ohne Pruefung -------------------------------------------------------
 
   test 'Q02 F34 Ziel gleich Quellticket wird wie ein unbekanntes Ziel behandelt: nichts aendert sich' do
