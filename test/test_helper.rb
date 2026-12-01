@@ -91,6 +91,17 @@ module MoveCommentsTestSupport
     Redmine::Hook.hook_listeners(:controller_journals_edit_post).find { |l| l.instance_of?(::MoveCommentsHooks) }
   end
 
+  # K5b: Ob der installierte sendmail die Versandprotokoll-Zeilen beim Verschieben selbst umhaengt (neuer Stand:
+  # Listener RedmineSendmail::Hooks::MoveHook auf move_comments_before_source_cleanup). Der alte Stand (A) tut das
+  # nicht; dort gehen die Zeilen mit dem Quell-Journal verloren (before_destroy des Nachbarn).
+  def mc_sendmail_relinks?
+    return false unless defined?(RedmineSendmail::Hooks::MoveHook)
+
+    Redmine::Hook.hook_listeners(:move_comments_before_source_cleanup).any? do |listener|
+      listener.instance_of?(RedmineSendmail::Hooks::MoveHook)
+    end
+  end
+
   # Antworten auf Bearbeiten-Anfragen sind JavaScript mit eingebettetem, escaptem HTML;
   # fuer Inhaltspruefungen wird das Escaping der JS-Zeichenkette zurueckgenommen.
   def mc_unescape_js(text)

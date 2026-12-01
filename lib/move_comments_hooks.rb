@@ -243,9 +243,10 @@ class MoveCommentsHooks < Redmine::Hook::Listener
 
   # Verschiebt einen Kommentar (Journal) in ein anderes Ticket.
   #
-  # Neues Journal, Umhaengen der Anhaenge, Umhaengen der Zeilen der Nachbar-Plugins und Aufraeumen des
-  # Quell-Journals laufen in EINER Transaktion (Q03): bricht ein Schritt ab, wird alles zurueckgerollt
-  # und der Fehler an den Aufrufer weitergereicht (kein Teilzustand mit doppeltem Kommentar). Der Hook
+  # Neues Journal, Umhaengen der Anhaenge, Umhaengen der Zeilen der Nachbar-Plugins (ueber den Hook
+  # :move_comments_before_source_cleanup, K5b) und Aufraeumen des Quell-Journals laufen in EINER
+  # Transaktion (Q03): bricht ein Schritt ab, wird alles zurueckgerollt und der Fehler an den Aufrufer
+  # weitergereicht (kein Teilzustand mit doppeltem Kommentar). Der Hook
   # :move_comments_after_journal_move wird erst NACH dem Commit gerufen, damit Listener nie einen
   # Zustand sehen, der noch zurueckgerollt werden kann, und keine Mail/Verarbeitung fuer einen
   # zurueckgerollten Move entsteht.
@@ -309,7 +310,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     move_attachments(source_journal, new_journal, target_issue)
     # Neu laden, damit die entfernten Details nicht mehr zaehlen
     source_journal.reload
-    relink_sendmail_dispatches(source_journal, new_journal, target_issue)
     relink_mail_handler_marker(source_journal, new_journal, target_issue)
     notify_before_cleanup(source_journal, new_journal, target_issue)
     clean_up_source_journal(source_journal)
@@ -368,22 +368,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Nur Anhaenge des Quelltickets werden umgehaengt (Q03): ein Detail darf keinen fremden Anhang mitnehmen.
   def attachment_of_source_issue?(attachment, source_journal)
     attachment.container_type == source_journal.journalized_type && attachment.container_id == source_journal.journalized_id
-  end
-
-  # Haengt die Zeilen des Versandprotokolls von redmine_sendmail (Abzeichen "versendet") auf das neue
-  # Journal und das Zielticket um. Das muss vor dem Loeschen des Quell-Journals geschehen, weil das
-  # before_destroy des sendmail-Plugins die Zeilen sonst loescht.
-  def relink_sendmail_dispatches(source_journal, new_journal, target_issue)
-    return unless defined?(RedmineSendmailDispatch)
-
-    # update_all: Tabelle des Nachbar-Plugins, nur Fremdschluessel werden umgeschrieben, keine Validierung noetig
-    RedmineSendmailDispatch
-      .where(journal_id: source_journal.id)
-      .update_all( # rubocop:disable Rails/SkipsModelValidations
-        journal_id: new_journal.id,
-        issue_id:   target_issue.id,
-        project_id: target_issue.project_id
-      )
   end
 
   # Haengt die Marker-Zeile von redmine_mail_handler ("dieser Kommentar kam per E-Mail", Tabelle

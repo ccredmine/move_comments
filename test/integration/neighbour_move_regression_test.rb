@@ -4,8 +4,9 @@ require File.expand_path('../test_helper', __dir__)
 
 # P02 Regressionstest: Das Verschieben haelt die Daten der Nachbar-Plugins zusammen, auch nach den
 # Fehlerkorrekturen (Transaktion Q03, notify=false Q02, Rechtepruefung Q01, gleiches Ticket).
-# Die Umhaengebloecke fuer redmine_sendmail und redmine_mail_handler im Plugin bleiben unveraendert;
-# dieser Test sichert, dass ihre Wirkung (F30, F31, F35) erhalten bleibt:
+# Seit K5b haengt der neue sendmail seine Zeilen selbst um (Listener auf move_comments_before_source_cleanup);
+# der Umhaengeblock fuer redmine_mail_handler bleibt bis K6a im Plugin. Dieser Test sichert, dass die Wirkung
+# (F30, F31, F35) erhalten bleibt:
 #   Versandprotokoll (RedmineSendmailDispatch) und Marker (MailHandlerJournalMail) zeigen nach dem Verschieben
 #   auf Journal, Ticket und Projekt des NEUEN Kommentars. Ohne das jeweilige Nachbar-Plugin: skip.
 class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
@@ -54,10 +55,15 @@ class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
 
     new_journal = mc_moved_journals(@target, notes).first
     assert_equal new_journal, result
-    dispatch = RedmineSendmailDispatch.find(dispatch.id)
-    assert_equal [new_journal.id, @target.id, @target.project_id],
-                 [dispatch.journal_id, dispatch.issue_id, dispatch.project_id]
-    assert_not_equal @source.project_id, dispatch.project_id
+    if mc_sendmail_relinks?
+      dispatch = RedmineSendmailDispatch.find(dispatch.id)
+      assert_equal [new_journal.id, @target.id, @target.project_id],
+                   [dispatch.journal_id, dispatch.issue_id, dispatch.project_id]
+      assert_not_equal @source.project_id, dispatch.project_id
+    else
+      # Alter sendmail (Stand A): die Zeile geht mit dem Quell-Journal verloren (before_destroy, K5b-Mischbetrieb)
+      assert_nil RedmineSendmailDispatch.find_by(id: dispatch.id)
+    end
     marker.reload
     assert_equal [new_journal.id, @target.id], [marker.journal_id, marker.issue_id]
     assert_nil Journal.find_by(id: journal.id)
@@ -76,7 +82,8 @@ class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
     new_journal = mc_moved_journals(@target, notes).first
     assert Journal.find_by(id: journal.id), 'Das Quell-Journal mit Attribut-Detail bleibt bestehen'
     assert_nil journal.reload.notes
-    assert_equal new_journal.id, dispatch.reload.journal_id
+    expected = mc_sendmail_relinks? ? new_journal.id : journal.id
+    assert_equal expected, dispatch.reload.journal_id
     assert_equal new_journal.id, marker.reload.journal_id
   end
 
@@ -87,7 +94,7 @@ class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
     add_dispatch(journal)
     add_marker(journal)
     ActionMailer::Base.deliveries.clear
-    dispatches_before = RedmineSendmailDispatch.count
+    dispatches_before = RedmineSendmailDispatch.count - (mc_sendmail_relinks? ? 0 : 1) # alter sendmail: Zeile geht verloren
     markers_before = MailHandlerJournalMail.count
 
     move!(journal)
