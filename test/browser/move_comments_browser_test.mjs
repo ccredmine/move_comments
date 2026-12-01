@@ -182,6 +182,125 @@ t('Q08 Zwei offene Bearbeitungsformulare: keine doppelten IDs, Auswahl und Proje
   assert.equal(await page.locator('#mc-warn-overlay').count(), 1, 'der Dialog existiert nur einmal');
 });
 
+// ---- Assets, Beschriftung, Tastatur, Dialog (Q12) ---------------------------------------------------------
+
+t('Q12 Stil und Skript kommen als Plugin-Assets nur auf Ticketseiten; der Formularblock hat weder Inline-Skript noch Inline-Style', async (page, e) => {
+  const f = await e.fixture('Q12a');
+  const css = 'link[href*="/plugin_assets/redmine_move_comments/move_comments"]';
+  const js = 'script[src*="/plugin_assets/redmine_move_comments/move_comments"]';
+  await page.goto(e.url('/projects'), { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator(css).count(), 0, 'Projektliste ist keine Ticketseite');
+  assert.equal(await page.locator(js).count(), 0);
+  await openEditForm(page, e, f.source, f.journal);
+  assert.equal(await page.locator(css).count(), 1);
+  assert.equal(await page.locator(js).count(), 1);
+  const block = page.locator(`#mc-move-${f.journal}`);
+  assert.equal(await block.locator('script').count(), 0, 'kein Inline-Skript im Block');
+  assert.equal(await block.locator('[style]').count(), 0, 'keine Inline-Styles im Block');
+  assert.equal(await block.locator('[onclick], [onmouseover], [onmouseout]').count(), 0, 'keine Inline-Ereignisattribute');
+  assert.equal(await block.evaluate((x) => getComputedStyle(x).borderTopStyle), 'solid', 'das Stylesheet greift');
+});
+
+t('Q12 Beschriftung: Ueberschrift und Platzhalter sind label zu den Feldern, ein Klick auf das label fokussiert das Feld', async (page, e) => {
+  const f = await e.fixture('Q12b');
+  await openEditForm(page, e, f.source, f.journal);
+  // label.control ist das Feld, das der Browser dem label zuordnet (for=...)
+  const controlOf = (selector) => page.locator(selector).evaluate((l) => l.control && l.control.id);
+  assert.equal(await controlOf(`label[for="new_issue_id_${f.journal}"]`), `new_issue_id_${f.journal}`);
+  assert.equal(await controlOf(`label[for="ticket_search_${f.journal}"]`), `ticket_search_${f.journal}`);
+  await page.locator(`label[for="new_issue_id_${f.journal}"]`).click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), `new_issue_id_${f.journal}`, 'Klick auf die Ueberschrift fokussiert das Feld');
+  const search = page.locator(`#ticket_search_${f.journal}`);
+  assert.equal(await search.getAttribute('role'), 'combobox');
+  assert.equal(await search.getAttribute('aria-expanded'), 'false');
+});
+
+t('Q12 Tastatur in der Trefferliste: Pfeil unten waehlt, Enter uebernimmt die ID ohne zu speichern, Escape schliesst', async (page, e) => {
+  const f = await e.fixture('Q12c');
+  const calls = await stubJournalUpdate(page, f.journal);
+  await openEditForm(page, e, f.source, f.journal);
+  const search = page.locator(`#ticket_search_${f.journal}`);
+  const list = page.locator(`#ticket-autocomplete-list-${f.journal}`);
+  await search.pressSequentially(String(f.sameTarget));
+  await until(() => list.isVisible(), 'Trefferliste');
+  assert.equal(await search.getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('ArrowDown');
+  const active = list.locator('.mc-option[aria-selected="true"]');
+  assert.equal(await active.count(), 1);
+  assert.equal(await search.getAttribute('aria-activedescendant'), await active.getAttribute('id'));
+  // Escape schliesst die Liste, ohne den Fokus zu verlieren
+  await page.keyboard.press('Escape');
+  assert.equal(await list.isVisible(), false);
+  assert.equal(await search.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.evaluate(() => document.activeElement.id), `ticket_search_${f.journal}`);
+  // erneut suchen, auswaehlen, mit Enter uebernehmen
+  await search.fill('');
+  await search.pressSequentially(String(f.sameTarget));
+  await until(() => list.isVisible(), 'Trefferliste (zweiter Versuch)');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), String(f.sameTarget));
+  assert.equal(await list.isVisible(), false);
+  await page.waitForTimeout(300);
+  assert.equal(calls.length, 0, 'Enter in der Trefferliste sendet das Formular nicht ab');
+});
+
+t('Q12 Tastatur in der Ticketliste: Eintraege sind fokussierbar, Pfeiltasten wechseln, Enter uebernimmt die ID', async (page, e) => {
+  const f = await e.fixture('Q12d');
+  await e.addNote(f.sameTarget, `${PREFIX} Q12d Kommentar im gleichen Projekt`);
+  const prev = await setPluginSettings(e, { show_user_tickets: true });
+  try {
+    await openEditForm(page, e, f.source, f.journal);
+    const items = page.locator(`#ticket-list-${f.journal} .ticket-item`);
+    assert.ok((await items.count()) >= 2);
+    assert.equal(await page.locator(`#ticket-list-${f.journal}`).getAttribute('role'), 'listbox');
+    assert.equal(await items.first().getAttribute('role'), 'option');
+    await items.first().focus();
+    await page.keyboard.press('ArrowDown');
+    const secondId = await items.nth(1).getAttribute('data-issue-id');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-issue-id')), secondId);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.ticket-item')), true);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), secondId);
+    assert.equal(await items.nth(1).getAttribute('aria-selected'), 'true');
+  } finally {
+    await setPluginSettings(e, prev);
+  }
+});
+
+t('Q12 Warndialog: role=dialog, aria-modal, aria-labelledby, Fokus im Dialog, Tab bleibt darin, Escape bricht ab und gibt den Fokus zurueck', async (page, e) => {
+  const f = await e.fixture('Q12e');
+  const calls = await stubJournalUpdate(page, f.journal);
+  await openEditForm(page, e, f.source, f.journal);
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.otherTarget));
+  await saveButton(page, f.journal).click();
+  await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog');
+  const dialog = page.locator('#mc-warn-overlay [role="dialog"]');
+  assert.equal(await dialog.count(), 1);
+  assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+  const labelledby = await dialog.getAttribute('aria-labelledby');
+  assert.equal(await page.locator(`#${labelledby}`).innerText(), await page.locator('#mc-warn-title').innerText());
+  assert.ok((await page.locator(`#${labelledby}`).innerText()).length > 0);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'mc-warn-cancel', 'Fokus liegt im Dialog (auf Abbrechen)');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'mc-warn-ok');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'mc-warn-cancel', 'Tab springt im Dialog zurueck an den Anfang');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'mc-warn-ok');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#mc-warn-overlay').isVisible(), false);
+  assert.equal(calls.length, 0, 'Escape bricht das Verschieben ab');
+  assert.equal(await page.evaluate((id) => document.activeElement.closest(`#journal-${id}-form`) !== null, f.journal), true, 'Fokus kehrt ins Formular zurueck');
+  // nach dem Abbruch laesst sich das Formular erneut absenden
+  await saveButton(page, f.journal).click();
+  await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog beim zweiten Versuch');
+  await page.click('#mc-warn-ok');
+  await until(() => calls.length === 1, 'gesendete Anfrage');
+});
+
 // ---- Autocomplete (F08, F09, Q24) -------------------------------------------------------------------------
 
 t('F08 Tippen im Suchfeld fragt /move_comments_search/issues mit term und project_id ab, Trefferliste vom echten Server, Klick setzt die ID', async (page, e) => {
