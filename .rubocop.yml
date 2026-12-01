@@ -1,3 +1,5 @@
+inherit_from: .rubocop_todo.yml
+
 # RuboCop-Konfiguration für ccredmine-Plugins (Redmine 6.1, Ruby 3.4, Rails 7.2).
 # Im Plugin als `.rubocop.yml` ablegen (Kopie, siehe standards/code.md Regel 12).
 #

@@ -1,0 +1,8 @@
+# Altbestand (Code-Standard Abschnitt 12). Neue Verstoesse ausserhalb dieser Liste blockieren.
+#
+# Die Tests setzen Zeitstempel, Autoren und Spalten absichtlich direkt (update_column/update_columns), um
+# Ausgangslagen herzustellen, die der Kern ueber Callbacks nicht zulaesst. Im Plugin-Code steht jede
+# Ausnahme einzeln mit rubocop:disable und Begruendung (lib/move_comments_hooks.rb).
+Rails/SkipsModelValidations:
+  Exclude:
+    - 'test/**/*'
