@@ -66,6 +66,8 @@ Administration → Plugins → Redmine Move Comments plugin → Konfigurieren (g
 | `require_private_note_permission_on_move` | `0` | Private Notiz nur verschieben, wenn der Benutzer im Zielprojekt `set_notes_private` hat; aus: wie bisher genügt das Recht zum Kommentieren |
 | `subticket_move_enabled` | kein Standardwert | Ziehen in Untertickets einschalten; Rückfall siehe unten |
 
+Die Standardwerte gelten nur, solange noch nichts gespeichert wurde (Neuinstallation). Fehlt ein Schlüssel im gespeicherten Hash (Bestandsinstallation, nicht angehaktes Feld), gilt er als aus; er wird nicht aus den Standardwerten ergänzt.
+
 `subticket_move_enabled` steht bewusst nicht in den Vorgabewerten. Ist er in move_comments nie gespeichert worden, gilt lesend der Wert gleichen Namens aus `Setting.plugin_redmine_journal_navigator` (nur gelesen, nie dorthin geschrieben); fehlt auch der, oder ist journal_navigator nicht installiert, ist die Funktion aus. Ein einmal gespeicherter eigener Wert (auch `0`) gilt allein. Das Formular zeigt den wirksamen Wert. Zentral gelesen wird er über `RedmineMoveComments::Settings.subticket_move_enabled?`; die übrigen über `RedmineMoveComments::Settings`.
 
 Keine Einstellung enthält Geheimnisse.
