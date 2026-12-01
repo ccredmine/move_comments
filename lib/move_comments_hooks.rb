@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Hook class for Redmine Move Comments Plugin
-# Provides functionality to move comments between issues
+# Hook-Klasse des Plugins: Verschieben von Kommentaren zwischen Tickets.
 #
 # VERTRAG (von Nachbar-Plugins genutzt: mail_handler, journal_navigator, sendmail; nicht aendern):
 #
@@ -9,6 +8,8 @@
 #   MoveCommentsHooks, :controller_journals_edit_post, :view_journals_notes_form_after_notes,
 #   :view_journals_update_js_bottom und der Hook, den das Plugin selbst ruft:
 #   :move_comments_after_journal_move (Kontext: source_journal, new_journal, target_issue).
+#   Die private Methode move_journal_to_issue(source_journal, target_issue) wird von Tests der Nachbar-Plugins
+#   per send aufgerufen; Name und Argumente bleiben.
 #
 # Aufruf des Verschiebens: Redmine::Hook.call_hook(:controller_journals_edit_post, journal: <Journal>,
 #   params: { 'new_issue_id' => '<ID>' }[, controller: ..., request: ...])
@@ -19,174 +20,155 @@
 # Ergebnis (am Journal, das uebergeben wurde, und als Rueckgabewert)
 #   - Kein Verschiebewunsch (leere ID): Rueckgabe nil, wrong_new_issue_id nil.
 #   - Ziel ungueltig, nicht erlaubt, gleich dem Quellticket oder das neue Journal nicht speicherbar:
-#     journal.wrong_new_issue_id = eingegebene ID (Anzeige als Alert), nichts wird verschoben, Rueckgabe nil.
+#     journal.wrong_new_issue_id = eingegebene ID (Anzeige als Hinweis), nichts wird verschoben, Rueckgabe nil.
 #   - Erfolg: Rueckgabe ist das neue Journal im Zielticket (Q06); mit Einstellung redirect_after_move=1
 #     ausserdem journal.moved_to_issue_id = ID des Zieltickets. Das Quell-Journal ist danach zerstoert oder
 #     hat keine Notiz mehr (Erfolgskriterium der Konsumenten: remaining.nil? || remaining.notes.blank?).
-#   - Fehler in der Transaktion (Q03) werden nach dem Rollback als Ausnahme weitergereicht.
+#   - Fehler in der Transaktion (Q03) werden nach dem Rollback als Ausnahme weitergereicht. Das ist gewollt
+#     (alles oder nichts) und weicht von Code-Standard Abschnitt 10 ab: controller_journals_edit_post faengt
+#     bewusst nichts ab.
+#
+# Die Accessoren wrong_new_issue_id und moved_to_issue_id am Journal stellt
+# RedmineMoveComments::Patches::JournalPatch.
 class MoveCommentsHooks < Redmine::Hook::Listener
-  # Renders the 'Move comment to another issue' form field
-  # This hook is called after the notes form in the journal edit view
+  # Anzahl der Tickets in der Liste "eigene Tickets" des Formulars.
+  TICKET_LIST_LIMIT = 15
+
+  # Rendert das Formularfeld "Kommentar zu anderem Ticket verschieben" unter dem Notizfeld der Bearbeitung.
   #
-  # @param context [Hash] The context hash containing controller and other data
-  # @return [String] Rendered HTML for the move comment form field
+  # @param context [Hash] Hook-Kontext mit :controller und :journal
+  # @return [String] HTML des Formularfelds, '' ohne Controller oder bei einem Renderfehler
   def view_journals_notes_form_after_notes(context = {})
     return '' unless context[:controller]
 
-    origin_issue = context[:journal]&.journalized
-    origin_project_id = origin_issue&.project_id
-    origin_project_name = origin_issue&.project&.name
-
-    # Get user tickets if setting is enabled, restricted to the same project
-    user_tickets = []
-    if show_user_tickets_enabled?
-      base_user = context[:journal]&.user || User.current
-      user_tickets = get_user_tickets(base_user, origin_project_id, origin_issue&.id)
-    end
-
-    context[:controller].render_to_string(
-      partial: 'notes_edit',
-      locals:  {
-        journal_id:           context[:journal]&.id,
-        user_tickets:         user_tickets,
-        show_user_tickets:    show_user_tickets_enabled?,
-        enable_ticket_search: ticket_search_enabled?,
-        show_project_info:    project_info_enabled?,
-        origin_project_id:    origin_project_id,
-        origin_project_name:  origin_project_name
-      }
-    )
+    context[:controller].render_to_string(partial: 'notes_edit', locals: form_locals(context[:journal]))
+  rescue StandardError => e
+    RedmineMoveComments.log(:error, "form field not rendered: #{RedmineMoveComments.describe_error(e)}")
+    ''
   end
 
-  # Processes the journal edit form submission and moves the comment if requested
-  # This hook is called after a journal edit POST request
+  # Verarbeitet das Bearbeitungsformular und verschiebt den Kommentar, wenn eine Ziel-ID angegeben ist.
   #
-  # @param context [Hash] The context hash containing params, journal, and other data
+  # @param context [Hash] Hook-Kontext mit :journal, :params (und :controller oder :request bei Anfragen)
   # @return [Journal, nil] das neue Journal im Zielticket bei Erfolg, sonst nil (siehe VERTRAG oben)
   def controller_journals_edit_post(context = {})
-    return unless context[:journal] && context[:params]
+    journal = context[:journal]
+    return unless journal && context[:params]
 
+    journal.wrong_new_issue_id = nil
     new_issue_id = context[:params]['new_issue_id']
+    return if new_issue_id.blank?
 
-    # Add accessor for error tracking
-    context[:journal].class.module_eval { attr_accessor :wrong_new_issue_id }
-    context[:journal].wrong_new_issue_id = nil
+    target_issue = find_target_issue(new_issue_id, acting_user(context), journal)
+    new_journal = target_issue && move_journal_to_issue(journal, target_issue)
+    return reject_move(journal, new_issue_id) unless new_journal
 
-    return unless new_issue_id.present?
-
-    current_journal = context[:journal]
-    target_issue = find_target_issue(new_issue_id, acting_user(context), current_journal)
-
-    if target_issue.nil?
-      # Store the invalid ID for error display
-      context[:journal].wrong_new_issue_id = new_issue_id
-      return
-    end
-
-    new_journal = move_journal_to_issue(current_journal, target_issue)
-
-    if new_journal.nil?
-      # Das neue Journal wurde nicht gespeichert (Q07): Fehler melden, nicht weiterleiten
-      context[:journal].wrong_new_issue_id = new_issue_id
-      return nil
-    end
-
-    # Optionaler Redirect nach erfolgreichem Move
-    if redirect_after_move_enabled?
-      context[:journal].class.module_eval { attr_accessor :moved_to_issue_id }
-      context[:journal].moved_to_issue_id = target_issue.id
-    end
-
+    journal.moved_to_issue_id = target_issue.id if RedmineMoveComments::Settings.bool('redirect_after_move')
     new_journal
+  end
+
+  # Liefert nach einem abgelehnten Verschieben das Hinweis-JavaScript, nach einem erfolgreichen mit
+  # Einstellung redirect_after_move die Weiterleitung. Wird am Ende der Antwort auf das Speichern gerufen.
+  #
+  # @param context [Hash] Hook-Kontext mit :journal und :controller
+  # @return [String, nil] JavaScript oder nil, wenn nichts auszugeben ist
+  def view_journals_update_js_bottom(context = {})
+    journal = context[:journal]
+    controller = context[:controller]
+    return unless journal && controller
+
+    if journal.wrong_new_issue_id.present?
+      return controller.render_to_string(
+        partial: 'notes_error',
+        locals:  { wrong_new_issue_id: journal.wrong_new_issue_id, journal_id: journal.id }
+      )
+    end
+
+    redirect_script(controller, journal.moved_to_issue_id)
+  rescue StandardError => e
+    RedmineMoveComments.log(:error, "update script not rendered: #{RedmineMoveComments.describe_error(e)}")
+    nil
   end
 
   private
 
-  # Checks if the show user tickets setting is enabled
+  # --- Formular ------------------------------------------------------------------------------------
+
+  # Variablen fuer das Partial notes_edit.
   #
-  # @return [Boolean] True if setting is enabled, false otherwise
-  def show_user_tickets_enabled?
-    Setting.plugin_redmine_move_comments['show_user_tickets'] == '1'
+  # @param journal [Journal, nil] das bearbeitete Journal
+  # @return [Hash]
+  def form_locals(journal)
+    origin_issue = journal&.journalized
+    show_user_tickets = RedmineMoveComments::Settings.bool('show_user_tickets')
+
+    {
+      journal_id:           journal&.id,
+      user_tickets:         show_user_tickets ? user_tickets_for(journal, origin_issue) : [],
+      show_user_tickets:    show_user_tickets,
+      enable_ticket_search: RedmineMoveComments::Settings.bool('enable_ticket_search'),
+      show_project_info:    RedmineMoveComments::Settings.bool('show_project_info'),
+      origin_project_id:    origin_issue&.project_id,
+      origin_project_name:  origin_issue&.project&.name
+    }
   end
 
-  # Checks if ticket search is enabled
-  #
-  # @return [Boolean] True if setting is enabled, false otherwise
-  def ticket_search_enabled?
-    Setting.plugin_redmine_move_comments['enable_ticket_search'] == '1'
+  # Tickets, die im Formular als eigene Tickets angeboten werden: nur im Ursprungsprojekt.
+  def user_tickets_for(journal, origin_issue)
+    get_user_tickets(journal&.user || User.current, origin_issue&.project_id, origin_issue&.id)
   end
 
-  # Checks if project info display is enabled
+  # Tickets, in denen der Benutzer kommentiert hat oder die ihm zugewiesen sind.
   #
-  # @return [Boolean] True if setting is enabled, false otherwise
-  def project_info_enabled?
-    Setting.plugin_redmine_move_comments['show_project_info'] == '1'
-  end
-
-  # Redirect nach Move aktiv?
-  #
-  # @return [Boolean]
-  def redirect_after_move_enabled?
-    Setting.plugin_redmine_move_comments['redirect_after_move'] == '1'
-  end
-
-  # Checks if owned tickets should be shown
-  #
-  # @return [Boolean] True if setting is enabled, false otherwise
-  def show_owned_tickets_enabled?
-    Setting.plugin_redmine_move_comments['show_owned_tickets'] == '1'
-  end
-
-  # Checks if commented tickets should be shown
-  #
-  # @return [Boolean] True if setting is enabled, false otherwise
-  def show_commented_tickets_enabled?
-    Setting.plugin_redmine_move_comments['show_commented_tickets'] == '1'
-  end
-
-  # Gets tickets where the user has commented or owns
-  #
-  # @param user [User] The user to search tickets for
+  # @param user [User] der Benutzer, dessen Tickets gesucht werden
   # @param project_id [Integer, nil] nur Tickets dieses Projekts
   # @param exclude_issue_id [Integer, nil] das Ursprungsticket gehoert nicht in die Liste (Q26)
-  # @return [Array<Hash>] Array of hashes with ticket details; nur Tickets, die der angemeldete
-  #   Benutzer sehen darf (Q05 der Befundliste: vorher ohne Sichtbarkeitspruefung)
+  # @return [Array<Hash>] ID, Betreff (und Projektname mit Einstellung show_project_info); nur Tickets, die der
+  #   angemeldete Benutzer sehen darf (Q05 der Befundliste)
   def get_user_tickets(user, project_id = nil, exclude_issue_id = nil)
     return [] unless user
 
-    issue_ids = []
-
-    if show_commented_tickets_enabled?
-      commented_ids = Journal.joins(:issue)
-                             .where(user_id: user.id, journalized_type: 'Issue')
-                             .where.not(notes: [nil, ''])
-                             .distinct
-                             .pluck(:journalized_id)
-      issue_ids.concat(commented_ids)
-    end
-
-    if show_owned_tickets_enabled?
-      owned_ids = Issue.where(assigned_to_id: user.id).pluck(:id)
-      issue_ids.concat(owned_ids)
-    end
-
+    issue_ids = candidate_issue_ids(user)
     return [] if issue_ids.empty?
 
-    query = Issue.visible(User.current).joins(:project).where(id: issue_ids.uniq)
+    query = Issue.visible(User.current).joins(:project).where(id: issue_ids)
     query = query.where(project_id: project_id) if project_id.present?
     query = query.where.not(id: exclude_issue_id) if exclude_issue_id.present?
+    ticket_rows(query.order(:id).limit(TICKET_LIST_LIMIT))
+  end
 
-    if project_info_enabled?
-      query.limit(15)
-           .order(:id)
-           .pluck(:id, :subject, 'projects.name')
-           .map { |id, subject, project| { id: id, subject: subject, project: project } }
+  # IDs der Tickets mit Kommentar des Benutzers und/oder Zuweisung an ihn, je nach Einstellung.
+  def candidate_issue_ids(user)
+    ids = []
+    ids.concat(commented_issue_ids(user)) if RedmineMoveComments::Settings.bool('show_commented_tickets')
+    ids.concat(Issue.where(assigned_to_id: user.id).pluck(:id)) if RedmineMoveComments::Settings.bool('show_owned_tickets')
+    ids.uniq
+  end
+
+  def commented_issue_ids(user)
+    Journal.joins(:issue)
+           .where(user_id: user.id, journalized_type: 'Issue')
+           .where.not(notes: [nil, ''])
+           .distinct
+           .pluck(:journalized_id)
+  end
+
+  def ticket_rows(query)
+    if RedmineMoveComments::Settings.bool('show_project_info')
+      query.pluck(:id, :subject, 'projects.name').map { |id, subject, project| { id: id, subject: subject, project: project } }
     else
-      query.limit(15)
-           .order(:id)
-           .pluck(:id, :subject)
-           .map { |id, subject| { id: id, subject: subject } }
+      query.pluck(:id, :subject).map { |id, subject| { id: id, subject: subject } }
     end
+  end
+
+  # --- Ziel ----------------------------------------------------------------------------------------
+
+  # Merkt die abgelehnte Ziel-ID am Journal (Anzeige als Hinweis, siehe view_journals_update_js_bottom).
+  #
+  # @return [nil]
+  def reject_move(journal, new_issue_id)
+    journal.wrong_new_issue_id = new_issue_id
+    nil
   end
 
   # Der handelnde Benutzer, dessen Rechte beim Verschieben gelten (Q01).
@@ -217,7 +199,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     id.positive? ? id : nil
   end
 
-  # Finds the target issue by ID with error handling
+  # Findet das Zielticket zur eingegebenen ID.
   #
   # Die ID wird zuerst normalisiert (Q14). Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss
   # fuer ihn sichtbar sein, er muss dort Kommentare hinzufuegen duerfen (Recht add_issue_notes im
@@ -225,29 +207,36 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # unbekannten Ticket (kein Hinweis darauf, ob das Ticket existiert). Dasselbe gilt, wenn das Ziel das
   # Quellticket des Journals ist (auch bei Systemaufrufen).
   #
-  # @param issue_id [String, Integer] The ID of the target issue
+  # @param issue_id [String, Integer] die eingegebene Ziel-ID
   # @param user [User, nil] der handelnde Benutzer oder nil (Systemaufruf ohne Rechtepruefung)
   # @param journal [Journal, nil] das zu verschiebende Journal (fuer die private Kennzeichnung)
-  # @return [Issue, nil] The found issue or nil if not found/invalid/not allowed
+  # @return [Issue, nil] das Ticket oder nil, wenn es fehlt, ungueltig oder nicht erlaubt ist
   def find_target_issue(issue_id, user = nil, journal = nil)
     id = normalize_issue_id(issue_id)
-    return nil unless id
-    # Ziel gleich Quellticket: waere ein Verschieben auf der Stelle (neue Journal-ID, alter Anker bricht,
-    # erneute Benachrichtigung). Wie ein unbekanntes Ziel behandeln, nichts aendert sich (Q01/Q26).
-    return nil if journal && journal.journalized_type == 'Issue' && journal.journalized_id == id
-
+    return nil if id.nil? || source_issue?(journal, id)
     return Issue.find_by(id: id) unless user
 
     issue = Issue.visible(user).find_by(id: id)
-    return nil unless issue && issue.notes_addable?(user)
-    return nil if journal&.private_notes? && !user.allowed_to?(:set_notes_private, issue.project)
-
-    issue
+    issue if issue && target_allowed?(issue, user, journal)
   rescue ActiveRecord::RecordNotFound, ActiveModel::RangeError, ArgumentError
     nil
   end
 
-  # Moves a journal (comment) from one issue to another
+  # Ziel gleich Quellticket: waere ein Verschieben auf der Stelle (neue Journal-ID, alter Anker bricht,
+  # erneute Benachrichtigung). Wie ein unbekanntes Ziel behandeln, nichts aendert sich (Q01/Q26).
+  def source_issue?(journal, issue_id)
+    journal.present? && journal.journalized_type == 'Issue' && journal.journalized_id == issue_id
+  end
+
+  def target_allowed?(issue, user, journal)
+    return false unless issue.notes_addable?(user)
+
+    !journal&.private_notes? || user.allowed_to?(:set_notes_private, issue.project)
+  end
+
+  # --- Verschieben ---------------------------------------------------------------------------------
+
+  # Verschiebt einen Kommentar (Journal) in ein anderes Ticket.
   #
   # Neues Journal, Umhaengen der Anhaenge, Umhaengen der Zeilen der Nachbar-Plugins und Aufraeumen des
   # Quell-Journals laufen in EINER Transaktion (Q03): bricht ein Schritt ab, wird alles zurueckgerollt
@@ -256,8 +245,8 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Zustand sehen, der noch zurueckgerollt werden kann, und keine Mail/Verarbeitung fuer einen
   # zurueckgerollten Move entsteht.
   #
-  # @param source_journal [Journal] The journal to move
-  # @param target_issue [Issue] The target issue to move the journal to
+  # @param source_journal [Journal] das zu verschiebende Journal
+  # @param target_issue [Issue] das Zielticket
   # @return [Journal, nil] das neue Journal oder nil, wenn es nicht gespeichert werden konnte (Q06, Q07)
   def move_journal_to_issue(source_journal, target_issue)
     # requires_new: echte Transaktion bzw. Savepoint, auch wenn der Aufrufer bereits in einer Transaktion
@@ -267,30 +256,50 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     end
     return nil unless new_journal
 
-    # Spur des Verschiebens im Log (Q04): nur IDs, kein Kommentartext
-    Rails.logger.info(
-      "[MoveComments] Journal ##{source_journal.id} of issue ##{source_journal.journalized_id} moved to " \
+    log_move(source_journal, new_journal, target_issue)
+    notify_listeners(source_journal, new_journal, target_issue)
+    new_journal
+  end
+
+  # Spur des Verschiebens im Log (Q04): nur IDs, kein Kommentartext.
+  def log_move(source_journal, new_journal, target_issue)
+    RedmineMoveComments.log(
+      :info,
+      "Journal ##{source_journal.id} of issue ##{source_journal.journalized_id} moved to " \
       "issue ##{target_issue.id} as journal ##{new_journal.id} by user ##{User.current.id}"
     )
+  end
 
-    # Notify listeners (e.g. redmine_comment_pdftopng) that a comment was
-    # moved. Fires only after the transaction has been committed and attachments + their
-    # JournalDetails are in place on the new journal, so listeners can safely scan it.
+  # Meldet das Verschieben anderen Plugins (z. B. redmine_comment_pdftopng). Der Hook feuert erst nach dem
+  # Commit, wenn Anhaenge und deren JournalDetails am neuen Journal haengen; Listener duerfen es gefahrlos lesen.
+  def notify_listeners(source_journal, new_journal, target_issue)
     Redmine::Hook.call_hook(
       :move_comments_after_journal_move,
       source_journal: source_journal,
       new_journal:    new_journal,
       target_issue:   target_issue
     )
-
-    new_journal
   end
 
   # Die Schritte des Verschiebens; muss innerhalb der Transaktion von move_journal_to_issue laufen.
   #
   # @return [Journal, nil] das neue Journal oder nil, wenn es nicht gespeichert werden konnte
   def perform_journal_move(source_journal, target_issue)
-    # Create new journal for target issue
+    new_journal = build_moved_journal(source_journal, target_issue)
+    return log_not_saved(new_journal, source_journal, target_issue) unless new_journal.save
+
+    move_attachments(source_journal, new_journal, target_issue)
+    # Neu laden, damit die entfernten Details nicht mehr zaehlen
+    source_journal.reload
+    relink_sendmail_dispatches(source_journal, new_journal, target_issue)
+    relink_mail_handler_marker(source_journal, new_journal, target_issue)
+    clean_up_source_journal(source_journal)
+    touch_target_issue(target_issue)
+    new_journal
+  end
+
+  # Das neue Journal im Zielticket (noch nicht gespeichert).
+  def build_moved_journal(source_journal, target_issue)
     new_journal = Journal.new(
       journalized_id:   target_issue.id,
       journalized_type: source_journal.journalized_type,
@@ -302,126 +311,107 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       # angemeldeten Benutzer bleibt das Feld leer
       updated_by_id:    (User.current.logged? ? User.current.id : nil)
     )
-
     # Verschieben ist kein neuer Kommentar (Q05, Befund Q02 der Liste): keine Kern-Benachrichtigung
     # ("<Autor> hat aktualisiert") an Beobachter, Zugewiesene und Erwaehnte des Zieltickets und keine
     # Mail unter dem Namen des Originalautors. Der Autor wird weiterhin als Beobachter eingetragen,
     # wenn der Kern das fuer neue Kommentare vorsieht (add_watcher).
     new_journal.notify = false
+    new_journal
+  end
 
-    unless new_journal.save
-      # Z. B. leere Notiz ohne Details: der Kern speichert ein solches Journal nicht (Q07). Nichts wurde
-      # veraendert; nur IDs loggen, kein Kommentartext.
-      Rails.logger.warn(
-        "[MoveComments] Journal ##{source_journal.id} was not moved to issue ##{target_issue.id}: " \
-        "new journal not saved (#{new_journal.errors.full_messages.presence&.join(', ') || 'empty note'})"
-      )
-      return nil
-    end
+  # Z. B. leere Notiz ohne Details: der Kern speichert ein solches Journal nicht (Q07). Nichts wurde
+  # veraendert; nur IDs loggen, kein Kommentartext.
+  #
+  # @return [nil]
+  def log_not_saved(new_journal, source_journal, target_issue)
+    RedmineMoveComments.log(
+      :warn,
+      "Journal ##{source_journal.id} was not moved to issue ##{target_issue.id}: " \
+      "new journal not saved (#{new_journal.errors.full_messages.presence&.join(', ') || 'empty note'})"
+    )
+    nil
+  end
 
-    # Move attachments referenced by the source journal to the target issue
-    # and recreate their journal details on the new journal
-    attachment_details = source_journal.details.select { |d| d.property == 'attachment' }
-    attachment_details.each do |detail|
-      attachment_id = detail.prop_key.to_i
-      attachment = Attachment.find_by(id: attachment_id)
-      next unless attachment
-      # Nur Anhaenge des Quelltickets umhaengen (Q03): ein Detail darf keinen fremden Anhang mitnehmen
-      next unless attachment.container_type == source_journal.journalized_type &&
-                  attachment.container_id == source_journal.journalized_id
+  # Haengt die Anhaenge, die das Quell-Journal in seinen Details nennt, ans Zielticket und legt deren
+  # Details am neuen Journal neu an, damit der Verlauf stimmt. Die Details am Quell-Journal werden entfernt.
+  def move_attachments(source_journal, new_journal, target_issue)
+    source_journal.details.select { |detail| detail.property == 'attachment' }.each do |detail|
+      attachment = Attachment.find_by(id: detail.prop_key.to_i)
+      next unless attachment && attachment_of_source_issue?(attachment, source_journal)
 
-      # Reassign attachment to the target issue
       attachment.container = target_issue
       attachment.save!
-
-      # Recreate the journal detail on the new journal so history remains accurate
-      JournalDetail.create!(
-        journal:  new_journal,
-        property: detail.property,
-        prop_key: detail.prop_key,
-        value:    detail.value
-      )
-
-      # Remove the attachment detail from the source journal
+      JournalDetail.create!(journal: new_journal, property: detail.property, prop_key: detail.prop_key, value: detail.value)
       detail.destroy
     end
+  end
 
-    # Reload to reflect removed details
-    source_journal.reload
+  # Nur Anhaenge des Quelltickets werden umgehaengt (Q03): ein Detail darf keinen fremden Anhang mitnehmen.
+  def attachment_of_source_issue?(attachment, source_journal)
+    attachment.container_type == source_journal.journalized_type && attachment.container_id == source_journal.journalized_id
+  end
 
-    # Re-point any redmine_sendmail dispatch badges to the new journal/issue
-    # before destroying the source journal, because the sendmail plugin's
-    # before_destroy callback would otherwise delete them.
-    if defined?(RedmineSendmailDispatch)
-      RedmineSendmailDispatch
-        .where(journal_id: source_journal.id)
-        .update_all(
-          journal_id: new_journal.id,
-          issue_id:   target_issue.id,
-          project_id: target_issue.project_id
-        )
-    end
+  # Haengt die Zeilen des Versandprotokolls von redmine_sendmail (Abzeichen "versendet") auf das neue
+  # Journal und das Zielticket um. Das muss vor dem Loeschen des Quell-Journals geschehen, weil das
+  # before_destroy des sendmail-Plugins die Zeilen sonst loescht.
+  def relink_sendmail_dispatches(source_journal, new_journal, target_issue)
+    return unless defined?(RedmineSendmailDispatch)
 
-    # Re-point the redmine_mail_handler marker row ("this comment came from
-    # an e-mail", table mail_handler_journal_mails) to the new journal/issue
-    # BEFORE the source journal is destroyed. The row is linked by journal_id
-    # only (no FK, no dependent callback), so it would survive the destroy as
-    # an orphan; moving it here keeps the marker intact regardless of whether
-    # the mail_handler hook below runs. Its own hook may re-run the update
-    # afterwards; update_all on zero rows is harmless. Errors must never
-    # abort the move itself.
-    begin
-      if defined?(MailHandlerJournalMail) && MailHandlerJournalMail.table_exists?
-        MailHandlerJournalMail
-          .where(journal_id: source_journal.id)
-          .update_all(journal_id: new_journal.id, issue_id: target_issue.id)
-      end
-    rescue StandardError => e
-      Rails.logger.warn(
-        '[MoveComments] Could not re-point mail_handler_journal_mails row ' \
-        "from journal ##{source_journal.id} to journal ##{new_journal.id}: " \
-        "#{e.class}: #{e.message}"
+    # update_all: Tabelle des Nachbar-Plugins, nur Fremdschluessel werden umgeschrieben, keine Validierung noetig
+    RedmineSendmailDispatch
+      .where(journal_id: source_journal.id)
+      .update_all( # rubocop:disable Rails/SkipsModelValidations
+        journal_id: new_journal.id,
+        issue_id:   target_issue.id,
+        project_id: target_issue.project_id
       )
-    end
+  end
 
-    # Clean up source journal
+  # Haengt die Marker-Zeile von redmine_mail_handler ("dieser Kommentar kam per E-Mail", Tabelle
+  # mail_handler_journal_mails) auf das neue Journal und das Zielticket um, BEVOR das Quell-Journal zerstoert
+  # wird. Die Zeile ist nur ueber journal_id verknuepft (kein Fremdschluessel, kein dependent-Callback) und
+  # bliebe sonst als Waise stehen. Der Hook des mail_handler darf die Aktualisierung danach wiederholen;
+  # update_all auf null Zeilen schadet nicht. Ein Fehler hier darf das Verschieben selbst nie abbrechen.
+  def relink_mail_handler_marker(source_journal, new_journal, target_issue)
+    return unless defined?(MailHandlerJournalMail) && MailHandlerJournalMail.table_exists?
+
+    # update_all: Tabelle des Nachbar-Plugins, nur Fremdschluessel werden umgeschrieben, keine Validierung noetig
+    MailHandlerJournalMail
+      .where(journal_id: source_journal.id)
+      .update_all(journal_id: new_journal.id, issue_id: target_issue.id) # rubocop:disable Rails/SkipsModelValidations
+  rescue StandardError => e
+    RedmineMoveComments.log(
+      :warn,
+      "Could not re-point mail_handler_journal_mails row from journal ##{source_journal.id} " \
+      "to journal ##{new_journal.id}: #{RedmineMoveComments.describe_error(e)}"
+    )
+  end
+
+  # Raeumt das Quell-Journal auf: ohne Details wird es geloescht, sonst nur die Notiz entfernt.
+  def clean_up_source_journal(source_journal)
     if source_journal.details.empty?
       source_journal.destroy
     else
       source_journal.update(notes: nil)
     end
-
-    # Das Zielticket gilt jetzt als geaendert (Q04): sonst erscheint der neue Kommentar, ohne dass
-    # updated_on des Tickets (Listen, Sortierung, "zuletzt aktualisiert") sich bewegt.
-    target_issue.update_column(:updated_on, Time.current)
-
-    new_journal
   end
 
-  public
+  # Das Zielticket gilt jetzt als geaendert (Q04): sonst erscheint der neue Kommentar, ohne dass
+  # updated_on des Tickets (Listen, Sortierung, "zuletzt aktualisiert") sich bewegt.
+  def touch_target_issue(target_issue)
+    # update_column: bewusst ohne Callbacks, Validierung und Journal des Kerns (keine Benachrichtigung)
+    target_issue.update_column(:updated_on, Time.current) # rubocop:disable Rails/SkipsModelValidations
+  end
 
-  # Renders error message if journal move failed
-  # This hook is called at the bottom of journal update JavaScript responses
+  # --- Weiterleitung -------------------------------------------------------------------------------
+
+  # Skript der Weiterleitung zum Zielticket (Q09): Pfad vom Routen-Helfer des Controllers (beruecksichtigt
+  # relative_url_root), als JS-Zeichenkette kodiert.
   #
-  # @param context [Hash] The context hash containing journal and controller
-  # @return [String, nil] Rendered error JavaScript or nil if no error
-  def view_journals_update_js_bottom(context = {})
-    return unless context[:journal] && context[:controller]
+  # @return [String, nil] nil ohne Ziel oder bei ausgeschalteter Einstellung redirect_after_move
+  def redirect_script(controller, moved_to_issue_id)
+    return nil unless moved_to_issue_id.present? && RedmineMoveComments::Settings.bool('redirect_after_move')
 
-    wrong_new_issue_id = context[:journal].wrong_new_issue_id
-    moved_to_issue_id = (context[:journal].respond_to?(:moved_to_issue_id) ? context[:journal].moved_to_issue_id : nil)
-
-    if wrong_new_issue_id.present?
-      return context[:controller].render_to_string(
-        partial: 'notes_error',
-        locals:  { wrong_new_issue_id: wrong_new_issue_id, journal_id: context[:journal].id }
-      )
-    end
-
-    # Wenn Redirect aktiviert und Ziel vorhanden, leite per JS um
-    if moved_to_issue_id.present? && redirect_after_move_enabled?
-      # Q09: Pfad vom Routen-Helfer des Controllers (beruecksichtigt relative_url_root), als JS-Zeichenkette kodiert
-      "window.location = #{context[:controller].issue_path(moved_to_issue_id).to_json};"
-    end
+    "window.location = #{controller.issue_path(moved_to_issue_id).to_json};"
   end
 end

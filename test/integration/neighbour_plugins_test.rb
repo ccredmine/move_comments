@@ -120,7 +120,7 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     new_journal = mc_moved_journals(@target, notes).first
     assert new_journal, 'Das Verschieben muss trotz des Fehlers weiterlaufen'
     assert_nil Journal.find_by(id: old_id)
-    assert_includes log, "[MoveComments] Could not re-point mail_handler_journal_mails row from journal ##{old_id} " \
+    assert_includes log, "[redmine_move_comments] Could not re-point mail_handler_journal_mails row from journal ##{old_id} " \
                          "to journal ##{new_journal.id}: StandardError: simulierter Fehler"
   end
 
