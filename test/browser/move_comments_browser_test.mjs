@@ -67,14 +67,24 @@ t('F01 Administration > Plugins: Eintrag mit Name, Version aus VERSION und Autor
   assert.match(text, /Leander Kretschmer/);
 });
 
-t('F02 Einstellungsseite: sieben Haken in fester Reihenfolge, Vorgaben des Seeds', async (page, e) => {
+t('F02 Einstellungsseite: Kontrollkaestchen nach Namen (die sechs des Altstands, der Schalter fuers Ziehen, die zwei Schalter aus 0.4.0), Vorgaben des Seeds', async (page, e) => {
   await page.goto(e.url('/settings/plugin/redmine_move_comments'), { waitUntil: 'domcontentloaded' });
   const names = await page.locator('input[type="checkbox"][name^="settings["]').evaluateAll((els) => els.map((x) => x.name));
-  assert.deepEqual(names, [
+  // Die sechs Kontrollkaestchen des Altstands (0.2.1) muessen da sein, in dieser Reihenfolge zueinander
+  const altstand = [
     'settings[show_user_tickets]', 'settings[enable_ticket_search]', 'settings[redirect_after_move]',
     'settings[show_owned_tickets]', 'settings[show_commented_tickets]', 'settings[show_project_info]',
-    'settings[subticket_move_enabled]',
-  ]);
+  ];
+  // Neue Schalter, einzeln benannt: Ziehen auf Untertickets (K3), Benachrichtigungen beim Verschieben unterdruecken,
+  // fuer das Verschieben eine private Notiz verlangen (beide 0.4.0)
+  const neu = [
+    'settings[subticket_move_enabled]', 'settings[suppress_move_notifications]',
+    'settings[require_private_note_permission_on_move]',
+  ];
+  assert.deepEqual(names.filter((n) => altstand.includes(n)), altstand, 'die Kaestchen des Altstands fehlen oder stehen anders');
+  for (const n of neu) assert.ok(names.includes(n), `neuer Schalter fehlt: ${n}`);
+  assert.equal(new Set(names).size, names.length, 'kein Kaestchen doppelt');
+  assert.deepEqual(names.filter((n) => !altstand.includes(n) && !neu.includes(n)), [], 'unbekannte weitere Kaestchen');
   assert.equal(await page.locator('input[name="settings[enable_ticket_search]"]').isChecked(), true); // Seed
   assert.equal(await page.locator('input[name="settings[redirect_after_move]"]').isChecked(), false);
 });

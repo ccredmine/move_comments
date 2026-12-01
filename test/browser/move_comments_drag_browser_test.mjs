@@ -48,14 +48,21 @@ const JN = {
 };
 let ui = MC;
 let legacy = false;
+let jnInstalled = false;
 
-// Betriebsart erkennen: alter journal_navigator (mit eigener Oberflaeche) installiert oder nicht
+// Betriebsart erkennen: alter journal_navigator (mit eigener Oberflaeche) installiert oder nicht.
+// Die Plugin-Zeile in Administration > Plugins sagt dazu nichts (auch der neue journal_navigator hat sie); massgeblich ist,
+// ob die Ticketseite das Skript oder das Stylesheet comment_move des alten journal_navigator einbindet. Der neue
+// journal_navigator hat die Datei nicht mehr (K3, Ziehen an move_comments abgegeben).
 try {
   await env.start();
   await env.resolveProjects();
   const probe = await env.page('admin');
   await probe.goto(env.url('/admin/plugins'), { waitUntil: 'domcontentloaded' });
-  legacy = (await probe.locator('tr#plugin-redmine_journal_navigator').count()) > 0;
+  jnInstalled = (await probe.locator('tr#plugin-redmine_journal_navigator').count()) > 0;
+  const probeIssue = await env.createIssue(env.alpha, 'Betriebsart (Erkennung)');
+  await probe.goto(env.url(`/issues/${probeIssue}`), { waitUntil: 'domcontentloaded' });
+  legacy = /\/(javascripts|stylesheets)\/comment_move\.(js|css)/.test(await probe.content());
   await probe.close();
 } catch (err) {
   console.log(`FEHLER  Vorbereitung\n        ${err && err.message ? err.message : err}`);
@@ -63,7 +70,7 @@ try {
   process.exit(1);
 }
 ui = legacy ? JN : MC;
-console.log(`Betriebsart: ${legacy ? 'ALT (journal_navigator mit eigener Oberflaeche installiert, Mischbetrieb)' : 'NEU (move_comments allein)'}`);
+console.log(`Betriebsart: ${legacy ? 'ALT (journal_navigator mit eigener Oberflaeche installiert, Mischbetrieb)' : `NEU (${jnInstalled ? 'mit neuem journal_navigator ohne Zieh-Oberflaeche' : 'move_comments allein'})`}`);
 // Tests nur einer Betriebsart: in der anderen werden sie nicht aufgenommen (und nicht als bestanden gezaehlt)
 const skipped = [];
 const tNew = (name, fn, opts) => (legacy ? skipped.push(name) : t(name, fn, opts));
@@ -636,7 +643,8 @@ tNew('K3 Neu: die Konfiguration steht als Datenelement (kein Inline-Skript), Rou
   assert.deepEqual(cfg.config.targets.map((x) => x.id), f.kids);
   assert.equal(Object.keys(cfg.config.i18n).length, 12);
   assert.equal(cfg.api, 'function');
-  assert.equal(cfg.jn, 'undefined', 'laeuft ohne journal_navigator');
+  // Ohne journal_navigator gibt es dessen Konfiguration nicht; der neue journal_navigator setzt sie (seine eigene, ohne Ziehen).
+  assert.equal(cfg.jn, jnInstalled ? 'object' : 'undefined', jnInstalled ? 'neuer journal_navigator: eigene Konfiguration vorhanden' : 'laeuft ohne journal_navigator');
   const inline = await page.evaluate(() => Array.from(document.querySelectorAll('script:not([src])')).map((s) => s.textContent).join('\n'));
   assert.ok(!inline.includes('mc-drag') && !inline.includes(PREFIX), 'keine Werte in Inline-Skripten');
   // zweiter Aufruf von apply: keine zweite Oberflaeche
@@ -688,7 +696,7 @@ t('K3 JN-F80 GET auf den Pfad der Verschiebung: keine Route (404)', async (page)
   assert.equal(res.status(), 404);
 });
 
-t('K3 JN-F79 Ohne CSRF-Token wird nichts verschoben (422), der Kommentar bleibt', async (page) => {
+t('K3 JN-F79 Ohne CSRF-Token wird nichts verschoben (neu 422, im Mischbetrieb mit altem journal_navigator 500), der Kommentar bleibt', async (page) => {
   const f = await tree('F79', 2, 1);
   // eigene Anmeldung, weil Redmine bei ungueltigem Token abmeldet
   const ctx = await env.newContext();
