@@ -34,6 +34,7 @@ module MoveCommentsTestSupport
       User.current = nil
       Setting.clear_cache
       MoveCommentsTestRecorder.calls = []
+      MoveCommentsTestRecorder.depths = []
       MoveCommentsTestRecorder.raise_error = false
     end
     base.teardown do
@@ -101,13 +102,16 @@ end
 # Mit raise_error = true wirft er einen Fehler (F40: Listener-Fehler nach dem Verschieben).
 class MoveCommentsTestRecorder < Redmine::Hook::Listener
   class << self
-    attr_accessor :calls, :raise_error
+    attr_accessor :calls, :raise_error, :depths
   end
   self.calls = []
+  self.depths = []
   self.raise_error = false
 
   def move_comments_after_journal_move(context = {})
     self.class.calls << context
+    # Tiefe der offenen Transaktionen beim Aufruf (Q03: der Hook laeuft nach dem Commit)
+    self.class.depths << ActiveRecord::Base.connection.open_transactions
     raise 'MoveCommentsTestRecorder: simulierter Listener-Fehler' if self.class.raise_error
 
     nil

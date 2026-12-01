@@ -213,6 +213,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id
 
     Role.find(2).add_permission!(:set_notes_private)
+    dlopper = User.find(3) # frisch laden: die Rollen am Benutzer-Objekt sind zwischengespeichert
     journal.wrong_new_issue_id = nil
     move_as!(dlopper, journal, ISSUE_TARGET)
     assert_nil journal.wrong_new_issue_id
@@ -480,27 +481,78 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_empty MoveCommentsTestRecorder.calls
   end
 
-  # ---- F40: keine Transaktion, keine Fehlerbehandlung -------------------------------------------
+  # ---- F40 / Q03: Transaktion um das Verschieben ----------------------------------------------
 
-  test 'F40 Fehler beim Umhaengen eines Anhangs hinterlaesst einen Teilzustand (keine Transaktion, Altverhalten)' do
+  test 'Q03 F40 Fehler beim Umhaengen eines Anhangs: alles wird zurueckgerollt, kein Teilzustand, kein Folge-Hook' do
     notes = "#{MoveCommentsTestSupport::PREFIX} Teilzustand"
     journal = mc_journal(@source_issue, notes)
     attachment, = mc_journal_attachment(journal, 'mc-teil.txt')
+    journals_before = Journal.count
+    details_before = JournalDetail.count
 
     JournalDetail.stub(:create!, ->(*_args, **_kw) { raise 'simulierter Fehler beim Anlegen des Details' }) do
       assert_raises(RuntimeError) { move!(journal, ISSUE_TARGET) }
     end
 
-    # Neues Journal existiert bereits im Ziel, Quelle besteht weiter, Anhang ist schon umgehaengt,
-    # sein Detail haengt aber noch am Quell-Journal: kein Rollback.
-    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    # Weder neues Journal im Ziel noch umgehaengter Anhang: der Zustand ist wie vor dem Verschieben
+    assert_empty mc_moved_journals(@target_issue, notes)
+    assert_equal journals_before, Journal.count
+    assert_equal details_before, JournalDetail.count
     assert_not_nil Journal.find_by(id: journal.id)
-    assert_equal ISSUE_TARGET, attachment.reload.container_id
+    assert_equal ISSUE_SOURCE, attachment.reload.container_id
     assert_equal 1, JournalDetail.where(journal_id: journal.id, property: 'attachment').count
     assert_empty MoveCommentsTestRecorder.calls
   end
 
-  test 'F40 Ein Fehler im Listener von move_comments_after_journal_move bricht nach dem Verschieben ab' do
+  test 'Q03 Fehler beim Aufraeumen des Quell-Journals rollt auch das neue Journal und die Anhaenge zurueck' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Aufraeumen scheitert"
+    journal = mc_journal(@source_issue, notes)
+    attachment, = mc_journal_attachment(journal, 'mc-aufraeumen.txt')
+    journals_before = Journal.count
+
+    # als letzter Schritt wird das (nun detailfreie) Quell-Journal zerstoert: das schlaegt hier fehl
+    journal.define_singleton_method(:destroy) { raise 'simulierter Fehler beim Zerstoeren' }
+
+    assert_raises(RuntimeError) { move!(journal, ISSUE_TARGET) }
+
+    assert_equal journals_before, Journal.count
+    assert_empty mc_moved_journals(@target_issue, notes)
+    assert_equal ISSUE_SOURCE, attachment.reload.container_id
+    assert_equal 1, JournalDetail.where(journal_id: journal.id, property: 'attachment').count
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'Q03 Der Folge-Hook wird erst nach dem Commit gerufen (keine offene Transaktion des Verschiebens mehr)' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} nach Commit"
+    journal = mc_journal(@source_issue, notes)
+    baseline = ActiveRecord::Base.connection.open_transactions
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal [baseline], MoveCommentsTestRecorder.depths
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'Q03 Ein Anhang, der nicht zum Quellticket gehoert, wird nicht umgehaengt' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} fremder Anhang"
+    journal = mc_journal(@source_issue, notes)
+    foreign_issue = Issue.find(3)
+    attachment, detail = mc_journal_attachment(journal, 'mc-fremd.txt')
+    attachment.update_columns(container_id: foreign_issue.id)
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_equal foreign_issue.id, attachment.reload.container_id
+    assert_equal 'Issue', attachment.container_type
+    new_journal = mc_moved_journals(@target_issue, notes).first
+    assert_empty new_journal.details.to_a
+    # das Detail bleibt am Quell-Journal, das deshalb nur geleert wird
+    assert_equal journal.id, detail.reload.journal_id
+    assert_nil Journal.find(journal.id).notes
+  end
+
+  test 'F40 Ein Fehler im Listener von move_comments_after_journal_move bricht nach dem (bereits festgeschriebenen) Verschieben ab' do
     notes = "#{MoveCommentsTestSupport::PREFIX} Listener-Fehler"
     journal = mc_journal(@source_issue, notes)
     MoveCommentsTestRecorder.raise_error = true

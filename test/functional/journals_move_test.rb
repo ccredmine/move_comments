@@ -221,6 +221,26 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_empty MoveCommentsTestRecorder.calls
   end
 
+  test 'Q03 F40 Fehler mitten im Verschieben: die Anfrage bricht ab, es bleibt kein Teilzustand (Rollback)' do
+    journal = mc_journal(@source, "#{P} Abbruch")
+    attachment, = mc_journal_attachment(journal, 'mc-abbruch.txt')
+    journals_before = Journal.count
+
+    JournalDetail.stub(:create!, ->(*_args, **_kw) { raise 'simulierter Fehler beim Anlegen des Details' }) do
+      # Im Test erscheint der Fehler als Ausnahme, im Betrieb als Antwort 500
+      assert_raises(RuntimeError) { update(journal, "#{P} Abbruch neu", new_issue_id: @target.id) }
+    end
+
+    # Die Bearbeitung des Kerns (eigener, frueherer Schritt) bleibt gespeichert; das Verschieben nicht
+    assert_equal "#{P} Abbruch neu", Journal.find(journal.id).notes
+    assert_equal @source.id, Journal.find(journal.id).journalized_id
+    assert_equal journals_before, Journal.count
+    assert_empty mc_moved_journals(@target, "#{P} Abbruch neu")
+    assert_equal @source.id, attachment.reload.container_id
+    assert_equal 1, JournalDetail.where(journal_id: journal.id, property: 'attachment').count
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
   # ---- F41 ------------------------------------------------------------------------------
 
   test 'F41 HTML-Aufruf: 302 auf das Quellticket, das Verschieben gelingt' do

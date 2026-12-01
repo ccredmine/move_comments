@@ -219,11 +219,40 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   end
   
   # Moves a journal (comment) from one issue to another
-  # 
+  #
+  # Neues Journal, Umhaengen der Anhaenge, Umhaengen der Zeilen der Nachbar-Plugins und Aufraeumen des
+  # Quell-Journals laufen in EINER Transaktion (Q03): bricht ein Schritt ab, wird alles zurueckgerollt
+  # und der Fehler an den Aufrufer weitergereicht (kein Teilzustand mit doppeltem Kommentar). Der Hook
+  # :move_comments_after_journal_move wird erst NACH dem Commit gerufen, damit Listener nie einen
+  # Zustand sehen, der noch zurueckgerollt werden kann, und keine Mail/Verarbeitung fuer einen
+  # zurueckgerollten Move entsteht.
+  #
   # @param source_journal [Journal] The journal to move
   # @param target_issue [Issue] The target issue to move the journal to
   # @return [void]
   def move_journal_to_issue(source_journal, target_issue)
+    # requires_new: echte Transaktion bzw. Savepoint, auch wenn der Aufrufer bereits in einer Transaktion
+    # steht (Tests mit Transaktions-Fixtures, mail_handler-Automatik)
+    new_journal = Journal.transaction(requires_new: true) do
+      perform_journal_move(source_journal, target_issue)
+    end
+    return unless new_journal
+
+    # Notify listeners (e.g. redmine_comment_pdftopng) that a comment was
+    # moved. Fires only after the transaction has been committed and attachments + their
+    # JournalDetails are in place on the new journal, so listeners can safely scan it.
+    Redmine::Hook.call_hook(
+      :move_comments_after_journal_move,
+      source_journal: source_journal,
+      new_journal: new_journal,
+      target_issue: target_issue
+    )
+  end
+
+  # Die Schritte des Verschiebens; muss innerhalb der Transaktion von move_journal_to_issue laufen.
+  #
+  # @return [Journal, nil] das neue Journal oder nil, wenn es nicht gespeichert werden konnte
+  def perform_journal_move(source_journal, target_issue)
     # Create new journal for target issue
     new_journal = Journal.new(
       journalized_id: target_issue.id,
@@ -234,7 +263,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       created_on: source_journal.created_on
     )
     
-    return unless new_journal.save
+    return nil unless new_journal.save
     
     # Move attachments referenced by the source journal to the target issue
     # and recreate their journal details on the new journal
@@ -243,6 +272,9 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       attachment_id = detail.prop_key.to_i
       attachment = Attachment.find_by(id: attachment_id)
       next unless attachment
+      # Nur Anhaenge des Quelltickets umhaengen (Q03): ein Detail darf keinen fremden Anhang mitnehmen
+      next unless attachment.container_type == source_journal.journalized_type &&
+                  attachment.container_id == source_journal.journalized_id
 
       # Reassign attachment to the target issue
       attachment.container = target_issue
@@ -307,15 +339,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       source_journal.update(notes: nil)
     end
 
-    # Notify listeners (e.g. redmine_comment_pdftopng) that a comment was
-    # moved. Fires only after attachments + their JournalDetails are in
-    # place on the new journal, so listeners can safely scan it.
-    Redmine::Hook.call_hook(
-      :move_comments_after_journal_move,
-      source_journal: source_journal,
-      new_journal: new_journal,
-      target_issue: target_issue
-    )
+    new_journal
   end
   
   public
