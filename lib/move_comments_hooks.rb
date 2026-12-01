@@ -42,7 +42,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     user_tickets = []
     if show_user_tickets_enabled?
       base_user = context[:journal]&.user || User.current
-      user_tickets = get_user_tickets(base_user, nil, origin_project_id, origin_issue&.id)
+      user_tickets = get_user_tickets(base_user, origin_project_id, origin_issue&.id)
     end
 
     context[:controller].render_to_string(
@@ -147,12 +147,11 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Gets tickets where the user has commented or owns
   # 
   # @param user [User] The user to search tickets for
-  # @param search_term [String] Optional search term to filter by subject
   # @param project_id [Integer, nil] nur Tickets dieses Projekts
   # @param exclude_issue_id [Integer, nil] das Ursprungsticket gehoert nicht in die Liste (Q26)
   # @return [Array<Hash>] Array of hashes with ticket details; nur Tickets, die der angemeldete
   #   Benutzer sehen darf (Q05 der Befundliste: vorher ohne Sichtbarkeitspruefung)
-  def get_user_tickets(user, search_term = nil, project_id = nil, exclude_issue_id = nil)
+  def get_user_tickets(user, project_id = nil, exclude_issue_id = nil)
     return [] unless user
 
     issue_ids = []
@@ -176,10 +175,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     query = Issue.visible(User.current).joins(:project).where(id: issue_ids.uniq)
     query = query.where(project_id: project_id) if project_id.present?
     query = query.where.not(id: exclude_issue_id) if exclude_issue_id.present?
-
-    if search_term.present?
-      query = query.where("LOWER(#{Issue.table_name}.subject) LIKE LOWER(?)", "%#{search_term}%")
-    end
 
     if project_info_enabled?
       query.limit(15)
@@ -337,8 +332,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
 
       # Reassign attachment to the target issue
       attachment.container = target_issue
-      # If Redmine version has journal_id tracking on Attachment, update it as well
-      attachment.journal_id = new_journal.id if attachment.respond_to?(:journal_id=)
       attachment.save!
 
       # Recreate the journal detail on the new journal so history remains accurate
