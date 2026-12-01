@@ -9,7 +9,7 @@ module RedmineMoveComments
     # Ein Listener meldet sich beim Laden seiner Klasse bei Redmine an (Redmine::Hook::Listener.inherited).
     # Zeitwerk laedt aber erst beim ersten Zugriff; darum wird jede Listener-Klasse hier beim Start angesprochen.
     def self.register
-      [::MoveCommentsHooks, ::MoveCommentsViewHooks]
+      [::MoveCommentsHooks, ::MoveCommentsViewHooks, RedmineMoveComments::Hooks::PluginsLoadedHook]
     end
   end
 end

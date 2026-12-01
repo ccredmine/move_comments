@@ -1,0 +1,7 @@
+<%# Kompatibilitaets-Partial fuer den ALTEN redmine_mail_handler (Stand A, K5a).
+    Dessen Hook view_issues_show_description_bottom rendert 'issues/mail_handler_info' und rechnet damit, dass
+    redmine_move_comments die Datei mitbringt; fehlt sie, antwortet jede Ticketseite mit 404. Der neue
+    mail_handler bringt das Partial selbst mit. Dieser Ordner wird nur eingehaengt, wenn der installierte
+    mail_handler das Partial NICHT hat (RedmineMoveComments::MailHandlerCompat). Er entfaellt samt Klasse,
+    sobald der alte mail_handler nicht mehr laeuft. %>
+<div class="hidden"></div>
