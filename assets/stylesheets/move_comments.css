@@ -1,23 +1,37 @@
-/* redmine_move_comments: Formularblock "Kommentar zu anderem Ticket verschieben" und Warndialog (Q12).
-   Alle Klassen tragen das Praefix mc-; Inline-Styles gibt es nicht mehr (CSP-tauglich). */
+/* redmine_move_comments: Formularblock "Kommentar zu anderem Ticket verschieben" und Warndialog.
+   Design-Standard: Alle Selektoren tragen das Praefix mc- (TH1), kein !important (TH2), keine eigene Schrift,
+   Textfarbe erbt (A1, TH3), Abstaende in em (A2), Haken, Felder und Knoepfe kommen vom Kern. Es gibt keinen Dark Mode
+   und keine Animation (A5), deshalb auch kein prefers-reduced-motion. Ausgeblendet wird ueber die Kernklasse hidden (X2). */
 
-[hidden].mc-overlay,
-.mc-move [hidden] {
-  display: none !important;
+/* Die wenigen Variablen des Plugins. Sie stehen auf :where(:root) (Spezifitaet 0, TH4); ein Theme kann sie
+   ueberschreiben. Die Werte spiegeln den Kern (RS/app/assets/stylesheets/application.css) und stehen nur hier. */
+:where(:root) {
+  --mc-border: #d0d7de;   /* Kern: .box, Zeile 591 */
+  --mc-surface: #f9fafb;  /* Kern: .box Hintergrund */
+  --mc-bg: #fff;          /* Kern: Hintergrund von Listen und Dialogen */
+  --mc-hover: #ffffdd;    /* Kern: Zeile unter dem Zeiger, Zeilen 507-508 */
+  --mc-link: #169;        /* Kern: Linkfarbe, Kontrast zu --mc-hover und --mc-bg ueber 5:1 */
+  --mc-backdrop: rgba(0, 0, 0, 0.45); /* Abdunkelung hinter dem Dialog */
+}
+
+.mc-move .hidden,
+.mc-overlay.hidden {
+  display: none;
 }
 
 .mc-move {
-  margin-top: 15px;
-  padding: 10px;
-  border-top: 1px solid #e0e0e0;
-  background: #fafafa;
+  margin-top: 1em;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--mc-border, #d0d7de);
+  background: var(--mc-surface, #f9fafb);
 }
 
 .mc-move-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 0.6em;
+  margin-bottom: 0.6em;
 }
 
 .mc-move-title {
@@ -25,17 +39,15 @@
 }
 
 .mc-move input.mc-issue-id {
-  width: 80px;
-  padding: 3px;
+  width: 6em;
 }
 
 .mc-move input.mc-search-input {
-  width: 260px;
-  padding: 3px;
-  font-size: 12px;
+  width: 18em;
+  max-width: 100%;
 }
 
-/* Trefferliste der Ticketsuche (Q25): haengt direkt unter dem Suchfeld (top: 100%), ausserhalb des Textflusses,
+/* Trefferliste der Ticketsuche: haengt direkt unter dem Suchfeld (top: 100%), ausserhalb des Textflusses,
    so dass die Ticketliste und der Rest des Formulars an ihrem Platz bleiben. */
 .mc-search-wrap {
   position: relative;
@@ -51,81 +63,73 @@
   top: 100%;
   left: 0;
   width: 100%;
-  min-width: 260px;
+  min-width: 18em;
   z-index: 20;
 }
 
 .mc-suggestions {
-  background: #fff;
-  border: 1px solid #ddd;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-  max-height: 180px;
+  background: var(--mc-bg, #fff);
+  border: 1px solid var(--mc-border, #d0d7de);
+  max-height: 14em;
   overflow-y: auto;
 }
 
-.mc-suggestions .mc-option {
-  padding: 4px 8px;
+.mc-option {
+  padding: 0.3em 0.6em;
   cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--mc-border, #d0d7de);
 }
 
 /* Liste der eigenen Tickets */
 .mc-ticket-block {
-  margin-top: 8px;
+  margin-top: 0.6em;
 }
 
 .mc-ticket-list {
-  max-height: 120px;
+  max-height: 10em;
   overflow-y: auto;
-  border: 1px solid #ddd;
-  background: #fff;
-}
-
-.mc-ticket-item {
-  padding: 4px 8px;
-  cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
-  font-size: 12px;
+  border: 1px solid var(--mc-border, #d0d7de);
+  background: var(--mc-bg, #fff);
 }
 
 .mc-ticket-id {
   font-weight: bold;
-  color: #169;
+  color: var(--mc-link, #169);
 }
 
 .mc-ticket-subject {
-  color: #333;
-  margin-top: 2px;
+  margin-top: 0.15em;
 }
 
 .mc-ticket-project {
-  color: #666;
-  font-size: 10px;
-  margin-top: 2px;
+  font-size: 90%;
+  margin-top: 0.15em;
 }
 
 .mc-ticket-hint {
-  font-size: 10px;
-  color: #666;
-  margin-top: 4px;
+  font-size: 90%;
+  margin-top: 0.3em;
   text-align: center;
 }
 
 .mc-option:hover,
 .mc-option.mc-active {
-  background-color: #e6f3ff;
+  background-color: var(--mc-hover, #ffffdd);
 }
 
-.mc-option:focus {
-  outline: 2px solid #169;
+/* Die gewaehlte Zeile erkennt man nicht nur an der Farbe, sondern am Balken links */
+.mc-option[aria-selected="true"] {
+  background-color: var(--mc-hover, #ffffdd);
+  box-shadow: inset 0.25em 0 0 var(--mc-link, #169);
+}
+
+.mc-option:focus-visible {
+  outline: 2px solid var(--mc-link, #169);
   outline-offset: -2px;
 }
 
-.mc-option[aria-selected="true"] {
-  background-color: #d6ebff;
-}
-
-/* Warndialog bei Verschieben in ein anderes Projekt */
+/* Warndialog bei Verschieben in ein anderes Projekt. Der Dialog bleibt ein eigener (siehe changes.md): Fokusfalle,
+   Escape und Fokus-Rueckgabe sind Teil der Browser-Tests, der Kern-Dialog (showModal) liefert sie nicht. */
 .mc-overlay {
   display: flex;
   position: fixed;
@@ -133,39 +137,29 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--mc-backdrop, rgba(0, 0, 0, 0.45));
   z-index: 99998;
   align-items: center;
   justify-content: center;
 }
 
 .mc-dialog {
-  background: #fff;
-  border: 1px solid #bbb;
-  border-radius: 3px;
-  padding: 24px 28px 20px;
-  max-width: 440px;
+  box-sizing: border-box;
+  background: var(--mc-bg, #fff);
+  border: 1px solid var(--mc-border, #d0d7de);
+  padding: 1.5em 1.8em 1.3em;
+  max-width: 32em;
   width: 90%;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.mc-dialog:focus {
-  outline: none;
 }
 
 .mc-dialog-title {
-  margin: 0 0 10px 0;
+  margin: 0 0 0.6em;
   font-weight: bold;
-  font-size: 14px;
-  color: #c00;
 }
 
 .mc-dialog-text {
-  margin: 0 0 18px 0;
+  margin: 0 0 1.2em;
   line-height: 1.5;
-  color: #333;
 }
 
 .mc-dialog-buttons {
@@ -173,16 +167,17 @@
 }
 
 .mc-dialog-buttons .mc-dialog-cancel {
-  margin-right: 10px;
-  padding: 5px 16px;
-  cursor: pointer;
+  margin-right: 0.6em;
 }
 
-.mc-dialog-buttons .mc-dialog-ok {
-  padding: 5px 16px;
-  background: #c00;
-  color: #fff;
-  border: 1px solid #a00;
-  border-radius: 2px;
-  cursor: pointer;
+/* Schmale Bildschirme (Breakpoint wie der Kern, A4) */
+@media (max-width: 599px) {
+  .mc-search-wrap {
+    display: block;
+    width: 100%;
+  }
+
+  .mc-move input.mc-search-input {
+    width: 100%;
+  }
 }

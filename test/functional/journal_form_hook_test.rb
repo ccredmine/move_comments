@@ -35,7 +35,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   end
 
   def rows(doc)
-    doc.css('.ticket-item')
+    doc.css('.mc-ticket-item')
   end
 
   def ids_in(doc)
@@ -162,7 +162,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
 
     list = doc.at_css("#ticket-autocomplete-list-#{@journal_id}")
     assert list
-    assert_not_nil list['hidden'], 'die Trefferliste ist anfangs verborgen'
+    assert_includes list['class'].split, 'hidden', 'die Trefferliste ist anfangs verborgen'
     assert_equal 'listbox', list['role']
     assert_includes list['class'], 'mc-suggestions'
     assert_not_includes @html, 'window.autocompleteTickets'
@@ -282,14 +282,14 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   test 'F19 Mit show_project_info=1 steht der Projektname in der Ticketliste, sonst nicht' do
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '1')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} mit Projekt"))
-    info = doc.css('.ticket-item .mc-ticket-project')
+    info = doc.css('.mc-ticket-item .mc-ticket-project')
     assert_not_empty info
     assert(info.all? { |d| d.text == 'eCookbook' })
 
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '0')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} ohne Projekt"))
     assert static_list(doc)
-    assert_empty doc.css('.ticket-item .mc-ticket-project')
+    assert_empty doc.css('.mc-ticket-item .mc-ticket-project')
   end
 
   # ---- Q08 ------------------------------------------------------------------------------

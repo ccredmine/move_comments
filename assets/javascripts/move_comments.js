@@ -50,6 +50,15 @@
     return String(text).split(token).join(String(value));
   }
 
+  // Ausblenden ueber die Kernklasse "hidden" (Design-Standard X2), nicht ueber das Attribut oder style
+  function setHidden(el, hidden) {
+    el.classList.toggle('hidden', hidden);
+  }
+
+  function isHidden(el) {
+    return el.classList.contains('hidden');
+  }
+
   function selectIssue(block, issueId) {
     var field = issueField(block);
     if (field) { field.value = issueId; }
@@ -63,7 +72,7 @@
     overlay = document.createElement('div');
     overlay.id = 'mc-warn-overlay';
     overlay.className = 'mc-overlay';
-    overlay.hidden = true;
+    setHidden(overlay, true);
 
     var box = document.createElement('div');
     box.id = 'mc-warn-dialog';
@@ -109,7 +118,7 @@
     if (!modalState) { return; }
     var state = modalState;
     modalState = null;
-    overlay.hidden = true;
+    setHidden(overlay, true);
     if (state.previousFocus && state.previousFocus.focus && document.body.contains(state.previousFocus)) {
       state.previousFocus.focus();
     }
@@ -134,7 +143,7 @@
       onConfirm: onConfirm,
       onCancel: onCancel
     };
-    el.hidden = false;
+    setHidden(el, false);
     // Fokus auf die ungefaehrliche Aktion (Abbrechen), nicht auf "Verschieben".
     document.getElementById('mc-warn-cancel').focus();
   }
@@ -274,7 +283,7 @@
     var list = suggestions(block);
     var input = searchField(block);
     if (!list) { return; }
-    list.hidden = true;
+    setHidden(list, true);
     list.innerHTML = '';
     if (input) {
       input.setAttribute('aria-expanded', 'false');
@@ -284,7 +293,7 @@
 
   function isOpen(block) {
     var list = suggestions(block);
-    return !!list && !list.hidden;
+    return !!list && !isHidden(list);
   }
 
   function chooseSuggestion(block, item) {
@@ -308,7 +317,7 @@
       row.textContent = '#' + item.id + ' ' + (item.subject || '') + project;
       list.appendChild(row);
     });
-    list.hidden = data.length === 0;
+    setHidden(list, data.length === 0);
     if (input) {
       input.setAttribute('aria-expanded', data.length ? 'true' : 'false');
       input.removeAttribute('aria-activedescendant');
@@ -366,7 +375,7 @@
       var b = blocks[i];
       var input = searchField(b);
       var list = suggestions(b);
-      if (list && !list.hidden && !list.contains(e.target) && !(input && input.contains(e.target))) {
+      if (list && !isHidden(list) && !list.contains(e.target) && !(input && input.contains(e.target))) {
         closeSuggestions(b);
       }
     }
@@ -405,7 +414,7 @@
 
       if (e.key === 'ArrowDown' && items.length) {
         e.preventDefault();
-        if (list.hidden) { list.hidden = false; target.setAttribute('aria-expanded', 'true'); }
+        if (isHidden(list)) { setHidden(list, false); target.setAttribute('aria-expanded', 'true'); }
         setActive(block, current + 1 >= items.length ? 0 : current + 1);
       } else if (e.key === 'ArrowUp' && items.length) {
         e.preventDefault();

@@ -129,7 +129,7 @@ t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellproj
   const prev = await setPluginSettings(e, { show_user_tickets: true, show_project_info: true });
   try {
     await openEditForm(page, e, f.source, f.journal);
-    const list = page.locator(`#ticket-list-${f.journal} .ticket-item`);
+    const list = page.locator(`#ticket-list-${f.journal} .mc-ticket-item`);
     const n = await list.count();
     assert.ok(n >= 2 && n <= 15, `Anzahl ${n}`);
     const ids = await list.evaluateAll((els) => els.map((x) => Number(x.querySelector('div').textContent.trim().slice(1))));
@@ -251,7 +251,7 @@ t('Q12 Tastatur in der Ticketliste: Eintraege sind fokussierbar, Pfeiltasten wec
   const prev = await setPluginSettings(e, { show_user_tickets: true });
   try {
     await openEditForm(page, e, f.source, f.journal);
-    const items = page.locator(`#ticket-list-${f.journal} .ticket-item`);
+    const items = page.locator(`#ticket-list-${f.journal} .mc-ticket-item`);
     assert.ok((await items.count()) >= 2);
     assert.equal(await page.locator(`#ticket-list-${f.journal}`).getAttribute('role'), 'listbox');
     assert.equal(await items.first().getAttribute('role'), 'option');
@@ -260,7 +260,7 @@ t('Q12 Tastatur in der Ticketliste: Eintraege sind fokussierbar, Pfeiltasten wec
     const secondId = await items.nth(1).getAttribute('data-issue-id');
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-issue-id')), secondId);
     await page.keyboard.press('ArrowUp');
-    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.ticket-item')), true);
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.mc-ticket-item')), true);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), secondId);

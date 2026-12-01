@@ -39,8 +39,8 @@
                            :role => 'combobox', 'aria-autocomplete' => 'list', 'aria-expanded' => 'false',
                            'aria-controls' => mc_ac_list_id %>
         <div id="<%= mc_ac_id %>" class="mc-autocomplete">
-          <div id="<%= mc_ac_list_id %>" class="mc-suggestions" role="listbox"
-               aria-label="<%= t('placeholder_mc_search_tickets') %>" hidden></div>
+          <div id="<%= mc_ac_list_id %>" class="mc-suggestions hidden" role="listbox"
+               aria-label="<%= t('placeholder_mc_search_tickets') %>"></div>
         </div>
       </div>
     <% end %>
@@ -51,7 +51,7 @@
       <div id="<%= mc_list_id %>" class="mc-ticket-list" role="listbox"
            aria-label="<%= t('label_mc_own_tickets') %>">
         <% user_tickets.each do |ticket| %>
-          <div class="ticket-item mc-ticket-item mc-option" role="option" tabindex="0" aria-selected="false"
+          <div class="mc-ticket-item mc-option" role="option" tabindex="0" aria-selected="false"
                data-issue-id="<%= ticket[:id] %>">
             <div class="mc-ticket-id">#<%= ticket[:id] %></div>
             <div class="mc-ticket-subject"><%= truncate(ticket[:subject], :length => 45) %></div>
