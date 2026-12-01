@@ -290,8 +290,9 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Meldet den Plugins der Nachbar-Daten, dass das Quell-Journal gleich aufgeraeumt wird (K5b). Laeuft innerhalb der
   # Transaktion; die Listener sehen das neue Journal (gespeichert), die umgehaengten Anhaenge und das Quell-Journal
   # noch unveraendert (Notiz und uebrige Details). Sie duerfen Daten umhaengen, aber das Quell-Journal nicht
-  # selbst zerstoeren.
+  # selbst zerstoeren. Vorher warnt SendmailCheck im Log, wenn ein alter sendmail ohne Listener Zeilen verliert.
   def notify_before_cleanup(source_journal, new_journal, target_issue)
+    RedmineMoveComments::SendmailCheck.warn_if_dispatches_get_lost(source_journal, new_journal)
     Redmine::Hook.call_hook(
       :move_comments_before_source_cleanup,
       source_journal: source_journal,
