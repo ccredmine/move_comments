@@ -67,7 +67,7 @@ class DragUiTest < MoveCommentsUnitTestCase
   def make_issues
     parent = Issue.generate!(project_id: 1, subject: "#{P} Haupt")
     child = Issue.generate!(project_id: 1, subject: "#{P} Unter", parent_issue_id: parent.id)
-    [parent, child]
+    [parent.reload, child]
   end
 
   test 'K3 DragConfig: aktiv nur mit Funktion an, angemeldetem Benutzer, sichtbaren Untertickets und ohne alte Oberflaeche' do
@@ -92,6 +92,7 @@ class DragUiTest < MoveCommentsUnitTestCase
   test 'K3 DragConfig: Ziele sind nur sichtbare Nachkommen mit Anzeigetext, build liefert nil ohne Oberflaeche' do
     parent, child = make_issues
     private_child = Issue.generate!(project_id: 1, subject: "#{P} privat", parent_issue_id: parent.id, is_private: true)
+    parent.reload
     mc_settings('subticket_move_enabled' => '1')
     User.current = User.find(3) # dlopper: sieht das private Unterticket nicht
     RedmineMoveComments::DragUi.stub(:legacy_ui?, false) do

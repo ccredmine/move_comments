@@ -20,7 +20,8 @@ class MoveCommentsViewHooks < Redmine::Hook::ViewListener
     return '' unless context[:controller].is_a?(IssuesController)
 
     tags = stylesheet_link_tag('move_comments', plugin: PLUGIN) + javascript_include_tag('move_comments', plugin: PLUGIN)
-    tags += stylesheet_link_tag('move_comments_drag', plugin: PLUGIN) if drag_config(context[:controller])
+    # media: 'all', weil Rails sonst media="screen" setzt und die Druckregeln (@media print) nie griffen (JN-F83)
+    tags += stylesheet_link_tag('move_comments_drag', plugin: PLUGIN, media: 'all') if drag_config(context[:controller])
     tags
   rescue StandardError => e
     # Ein Fehler hier darf die Seite nicht zerstoeren (Code-Standard Abschnitt 10)

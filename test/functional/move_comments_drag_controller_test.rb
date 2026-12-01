@@ -146,6 +146,18 @@ class MoveCommentsDragControllerTest < MoveCommentsFunctionalTestCase
     assert_nothing_moved
   end
 
+  test 'K3 Ohne gueltiges CSRF-Token (JN-F79): 422 aus dem Kern (kein 500), nichts wird verschoben' do
+    protection = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
+    begin
+      move
+    ensure
+      ActionController::Base.allow_forgery_protection = protection
+    end
+    assert_response :unprocessable_entity
+    assert_nothing_moved
+  end
+
   test 'K3 Der Hook controller_journals_edit_post bekommt controller, request, project, journal und params' do
     seen = []
     Redmine::Hook.stub(:call_hook, ->(name, context) { seen << [name, context] }) { move }

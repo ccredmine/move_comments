@@ -31,12 +31,12 @@ module RedmineMoveComments
       return false unless RedmineMoveComments::Settings.subticket_move_enabled?
       return false if RedmineMoveComments::DragUi.legacy_ui?
 
-      issue.descendants.visible.exists?
+      issue.descendants.visible(user).exists?
     end
 
     # Ziele (sichtbare Untertickets in Baumreihenfolge) als [{id:, label:}]; label wie in der Ticketliste.
-    def targets(issue)
-      issue.descendants.visible.includes(:tracker).map do |sub|
+    def targets(issue, user = User.current)
+      issue.descendants.visible(user).includes(:tracker).map do |sub|
         { id: sub.id, label: "#{sub.tracker.name} ##{sub.id}: #{sub.subject}" }
       end
     end
@@ -51,7 +51,7 @@ module RedmineMoveComments
     def build(issue, user, move_url)
       return nil unless active?(issue, user)
 
-      { enabled: true, moveUrl: move_url, targets: targets(issue), i18n: i18n }
+      { enabled: true, moveUrl: move_url, targets: targets(issue, user), i18n: i18n }
     end
   end
 end
