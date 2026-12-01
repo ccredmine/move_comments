@@ -162,14 +162,14 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     journal = mc_journal(Issue.find(1), "#{P} Quelle", user: User.find(3)) # angemeldet ist jsmith
     doc = edit_form(journal)
 
-    assert_equal [1, 2, 3, 7], ids_in(doc)
+    assert_equal [2, 3, 7], ids_in(doc) # das Ursprungsticket 1 steht nicht in der Liste (Q26)
   end
 
-  test 'F18 Private Notizen zaehlen mit, das aktuelle Ticket wird nicht ausgeschlossen' do
+  test 'F18 Private Notizen zaehlen mit; das Ursprungsticket wird ausgeschlossen (Q26)' do
     mc_settings('show_user_tickets' => '1')
     mc_journal(Issue.find(7), "#{P} privat", user: User.find(3), private_notes: true)
     journal = mc_journal(Issue.find(1), "#{P} Quelle", user: User.find(3))
-    assert_equal [1, 7], ids_in(edit_form(journal))
+    assert_equal [7], ids_in(edit_form(journal))
   end
 
   test 'F18 show_owned_tickets=1 nimmt dem Autor zugewiesene Tickets auf, auch ohne Kommentar' do
@@ -179,10 +179,12 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_equal [2, 3], ids_in(edit_form(journal))
   end
 
-  test 'F18 Keine Sichtbarkeitspruefung auf Ticket-Ebene: ein fuer den Bearbeiter unsichtbares privates Ticket erscheint (Q01-Verwandtschaft)' do
+  test 'Q05 F18 Nur fuer den angemeldeten Bearbeiter sichtbare Tickets erscheinen: ein privates Ticket fehlt in der Liste' do
     mc_settings('show_user_tickets' => '1')
     hidden = Issue.generate!(project_id: 1, subject: "#{P} geheim", is_private: true, author_id: 2, assigned_to_id: 2)
+    visible_issue = Issue.generate!(project_id: 1, subject: "#{P} offen")
     mc_journal(hidden, "#{P} Kommentar im privaten Ticket", user: User.find(3))
+    mc_journal(visible_issue, "#{P} Kommentar im offenen Ticket", user: User.find(3))
     editor = User.find(3)
     assert_not hidden.reload.visible?(editor)
 
@@ -190,8 +192,9 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     @request.session[:user_id] = editor.id
     doc = edit_form(journal)
 
-    assert_includes ids_in(doc), hidden.id
-    assert_includes doc.text, "#{P} geheim"
+    assert_includes ids_in(doc), visible_issue.id
+    assert_not_includes ids_in(doc), hidden.id
+    assert_not_includes doc.text, "#{P} geheim"
   end
 
   test 'F18 Hoechstens 15 Eintraege' do
