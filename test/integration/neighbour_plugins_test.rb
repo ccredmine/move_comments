@@ -53,6 +53,14 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     move!(journal, @target)
 
     new_journal = mc_moved_journals(@target, notes).first
+    unless mc_sendmail_relinks?
+      # Alter sendmail (Stand A, K5b-Mischbetrieb): relinkt nicht, die Zeile verliert mit dem Quell-Journal die
+      # Zuordnung zum Kommentar (before_destroy). move_comments warnt dazu im Log (siehe K5b-Warnungstests).
+      assert mc_dispatch_detached?(dispatch.id)
+      assert_nil Journal.find_by(id: journal.id)
+      return
+    end
+
     dispatch = RedmineSendmailDispatch.find(dispatch.id) # nicht vom before_destroy des Nachbarn geloescht
     assert_equal new_journal.id, dispatch.journal_id
     assert_equal @target.id, dispatch.issue_id
@@ -63,6 +71,27 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     assert_equal 'sent', dispatch.status
     assert_equal 2, dispatch.user_id
     assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'F30 Bleibt das Quell-Journal bestehen (Details uebrig), haengt der neue sendmail die Zeilen um, der alte laesst sie liegen' do
+    need_sendmail!
+    notes = "#{P} Plakette, Quelle bleibt"
+    journal = mc_journal(@source, notes)
+    JournalDetail.create!(journal: journal, property: 'attr', prop_key: 'priority_id', old_value: '4', value: '5')
+    dispatch = RedmineSendmailDispatch.create!(
+      issue_id: @source.id, journal_id: journal.id, project_id: @source.project_id, user_id: 2,
+      recipient_email: 'empfaenger@example.test', subject: "#{P} Betreff", status: 'sent', mode: 'to'
+    )
+
+    move!(journal, @target)
+
+    new_journal = mc_moved_journals(@target, notes).first
+    dispatch.reload
+    if mc_sendmail_relinks?
+      assert_equal [new_journal.id, @target.id, @target.project_id], [dispatch.journal_id, dispatch.issue_id, dispatch.project_id]
+    else
+      assert_equal [journal.id, @source.id, @source.project_id], [dispatch.journal_id, dispatch.issue_id, dispatch.project_id]
+    end
   end
 
   test 'F30 Das Umhaengen betrifft nur Zeilen des verschobenen Journals' do

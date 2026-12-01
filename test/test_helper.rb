@@ -36,9 +36,14 @@ module MoveCommentsTestSupport
       MoveCommentsTestRecorder.calls = []
       MoveCommentsTestRecorder.depths = []
       MoveCommentsTestRecorder.raise_error = false
+      MoveCommentsTestRecorder.before_calls = []
+      MoveCommentsTestRecorder.before_states = []
+      MoveCommentsTestRecorder.before_raise_error = false
+      MoveCommentsTestRecorder.events = []
     end
     base.teardown do
       MoveCommentsTestRecorder.raise_error = false
+      MoveCommentsTestRecorder.before_raise_error = false
       Setting.clear_cache
       User.current = nil
       ActionMailer::Base.deliveries.clear
@@ -86,6 +91,24 @@ module MoveCommentsTestSupport
     Redmine::Hook.hook_listeners(:controller_journals_edit_post).find { |l| l.instance_of?(::MoveCommentsHooks) }
   end
 
+  # K5b: Ob der installierte sendmail die Versandprotokoll-Zeilen beim Verschieben selbst umhaengt (neuer Stand:
+  # Listener RedmineSendmail::Hooks::MoveHook auf move_comments_before_source_cleanup). Der alte Stand (A) tut das
+  # nicht; dort gehen die Zeilen mit dem Quell-Journal verloren (before_destroy des Nachbarn).
+  def mc_sendmail_relinks?
+    return false unless defined?(RedmineSendmail::Hooks::MoveHook)
+
+    Redmine::Hook.hook_listeners(:move_comments_before_source_cleanup).any? do |listener|
+      listener.instance_of?(RedmineSendmail::Hooks::MoveHook)
+    end
+  end
+
+  # K5b, alter sendmail: Die Zeile ist nach dem Zerstoeren des Quell-Journals dem Kommentar nicht mehr
+  # zugeordnet (geloescht oder journal_id NULL, je nach Stand der Datenbank), sie zeigt nie auf das neue Journal.
+  def mc_dispatch_detached?(dispatch_id)
+    row = RedmineSendmailDispatch.find_by(id: dispatch_id)
+    row.nil? || row.journal_id.nil?
+  end
+
   # Antworten auf Bearbeiten-Anfragen sind JavaScript mit eingebettetem, escaptem HTML;
   # fuer Inhaltspruefungen wird das Escaping der JS-Zeichenkette zurueckgenommen.
   def mc_unescape_js(text)
@@ -102,14 +125,38 @@ end
 # Mit raise_error = true wirft er einen Fehler (F40: Listener-Fehler nach dem Verschieben).
 class MoveCommentsTestRecorder < Redmine::Hook::Listener
   class << self
-    attr_accessor :calls, :raise_error, :depths
+    attr_accessor :calls, :raise_error, :depths, :before_calls, :before_states, :before_raise_error, :events
   end
   self.calls = []
   self.depths = []
   self.raise_error = false
+  self.before_calls = []
+  self.before_states = []
+  self.before_raise_error = false
+  self.events = []
+
+  # K5b: Hook move_comments_before_source_cleanup. Haelt den Zustand im Aufrufmoment fest (Quell-Journal noch in
+  # der Datenbank, Notiz, Zahl der Details, neues Journal gespeichert, Tiefe der offenen Transaktionen).
+  def move_comments_before_source_cleanup(context = {})
+    source = context[:source_journal]
+    new_journal = context[:new_journal]
+    self.class.before_calls << context
+    self.class.events << :before
+    self.class.before_states << {
+      source_exists:  Journal.exists?(source.id),
+      source_notes:   Journal.where(id: source.id).pick(:notes),
+      source_details: JournalDetail.where(journal_id: source.id).count,
+      new_exists:     new_journal.persisted? && Journal.exists?(new_journal.id),
+      depth:          ActiveRecord::Base.connection.open_transactions
+    }
+    raise 'MoveCommentsTestRecorder: simulierter Fehler vor dem Aufraeumen' if self.class.before_raise_error
+
+    nil
+  end
 
   def move_comments_after_journal_move(context = {})
     self.class.calls << context
+    self.class.events << :after
     # Tiefe der offenen Transaktionen beim Aufruf (Q03: der Hook laeuft nach dem Commit)
     self.class.depths << ActiveRecord::Base.connection.open_transactions
     raise 'MoveCommentsTestRecorder: simulierter Listener-Fehler' if self.class.raise_error
