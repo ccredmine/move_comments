@@ -20,6 +20,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     plugin = Redmine::Plugin.find(:redmine_move_comments)
     assert_equal 'Redmine Move Comments plugin', plugin.name
     assert_equal 'Redmine move comments plugin', plugin.description
+    assert_equal RedmineMoveComments::VERSION, plugin.version
     assert_equal '0.2.1', plugin.version
     assert_equal 'Leander Kretschmer', plugin.author
     assert_equal 'https://github.com/leanderkretschmer', plugin.author_url
@@ -32,7 +33,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     assert_equal 'settings/move_comments_settings', plugin.settings[:partial]
   end
 
-  test 'F04 Vorgabewerte der Einstellungen stehen in init.rb (alle als Zeichenketten)' do
+  test 'F04 Vorgabewerte der Einstellungen stehen in Settings::DEFAULTS und in der Registrierung (Zeichenketten)' do
     plugin = Redmine::Plugin.find(:redmine_move_comments)
     assert_equal DEFAULTS, plugin.settings[:default]
     assert(plugin.settings[:default].values.all? { |v| %w[0 1].include?(v) })
@@ -51,7 +52,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     assert_not_kind_of Redmine::Hook::ViewListener, mc_listener
   end
 
-  test 'F42 Vertrag: das Plugin konsumiert genau die drei Kern-Hooks und liefert keinen eigenen Empfaenger fuer move_comments_after_journal_move' do
+  test 'F42 Vertrag: drei Kern-Hooks werden konsumiert, kein eigener Empfaenger fuer move_comments_after_journal_move' do
     listener = mc_listener
     assert listener.respond_to?(:view_journals_notes_form_after_notes)
     assert listener.respond_to?(:controller_journals_edit_post)
@@ -88,28 +89,29 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
   end
 
   test 'Q21 es und fr liefern eigene Texte statt Englisch (kein Rueckfall mehr)' do
+    keys = %w[label_mc_cross_project_warning button_mc_confirm_move text_mc_click_to_select_ticket label_mc_settings]
     [:es, :fr].each do |lang|
-      %w[label_cross_project_warning button_confirm_move text_click_to_select_ticket label_move_comments_settings].each do |key|
+      keys.each do |key|
         assert_not_equal ::I18n.t(key, locale: :en), ::I18n.t(key, locale: lang), "#{lang}.#{key}"
       end
     end
-    assert_equal 'Autre projet', ::I18n.t('label_cross_project_warning', locale: :fr)
-    assert_equal 'Otro proyecto', ::I18n.t('label_cross_project_warning', locale: :es)
+    assert_equal 'Autre projet', ::I18n.t('label_mc_cross_project_warning', locale: :fr)
+    assert_equal 'Otro proyecto', ::I18n.t('label_mc_cross_project_warning', locale: :es)
   end
 
   test 'Q21 Der Platzhalter des ID-Feldes und die Meldungstexte kommen aus der Uebersetzung (mit Plugin-Praefix)' do
-    assert_equal 'ID...', ::I18n.t('placeholder_move_comments_issue_id', locale: :de)
-    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_move_comments_wrong_issue_id', locale: :de)
-    assert_equal 'Wrong target issue ID specified', ::I18n.t('text_move_comments_wrong_issue_id', locale: :en)
+    assert_equal 'ID...', ::I18n.t('placeholder_mc_issue_id', locale: :de)
+    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_mc_wrong_issue_id', locale: :de)
+    assert_equal 'Wrong target issue ID specified', ::I18n.t('text_mc_wrong_issue_id', locale: :en)
     # die frueheren Schluessel ohne Praefix existieren nicht mehr (Kollisionsgefahr mit fremden Plugins)
     assert_equal 'translation missing', ::I18n.t('wrong_issue_id', locale: :en, default: 'translation missing')
     assert_equal 'translation missing', ::I18n.t('comment_wont_be_moved', locale: :en, default: 'translation missing')
   end
 
   test 'F45 Deutsche und englische Texte der Oberflaeche' do
-    assert_equal 'Kommentar zu anderem Ticket verschieben', ::I18n.t('label_move_to_issue', locale: :de)
-    assert_equal 'Move comment to another issue', ::I18n.t('label_move_to_issue', locale: :en)
-    assert_equal 'Anderes Projekt', ::I18n.t('label_cross_project_warning', locale: :de)
-    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_move_comments_wrong_issue_id', locale: :de)
+    assert_equal 'Kommentar zu anderem Ticket verschieben', ::I18n.t('label_mc_move_to_issue', locale: :de)
+    assert_equal 'Move comment to another issue', ::I18n.t('label_mc_move_to_issue', locale: :en)
+    assert_equal 'Anderes Projekt', ::I18n.t('label_mc_cross_project_warning', locale: :de)
+    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_mc_wrong_issue_id', locale: :de)
   end
 end

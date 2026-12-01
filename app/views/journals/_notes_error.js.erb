@@ -3,7 +3,7 @@
     vor diesem Hook; der Hinweis steht deshalb im Kommentar (#journal-N-notes), bei geloeschtem Kommentar (leerer Text,
     F39) im Verlauf (#history) oder zuletzt im Inhaltsbereich. %>
 <% mc_flash_id = "mc-flash-#{journal_id.to_i}" %>
-<% mc_text = "#{t('text_move_comments_wrong_issue_id')}: #{wrong_new_issue_id}. #{t('text_move_comments_comment_wont_be_moved')}" %>
+<% mc_text = "#{t('text_mc_wrong_issue_id')}: #{wrong_new_issue_id}. #{t('text_mc_comment_wont_be_moved')}" %>
 <% mc_flash = content_tag(:div, mc_text, :id => mc_flash_id, :class => 'flash error mc-flash', :role => 'alert') %>
 (function() {
   $('#<%= mc_flash_id %>').remove();
