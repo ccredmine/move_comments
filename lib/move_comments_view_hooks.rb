@@ -16,5 +16,9 @@ class MoveCommentsViewHooks < Redmine::Hook::ViewListener
 
     stylesheet_link_tag('move_comments', plugin: PLUGIN) +
       javascript_include_tag('move_comments', plugin: PLUGIN)
+  rescue StandardError => e
+    # Ein Fehler hier darf die Seite nicht zerstoeren (Code-Standard Abschnitt 10)
+    RedmineMoveComments.log(:error, "head tags not rendered: #{RedmineMoveComments.describe_error(e)}")
+    ''
   end
 end
