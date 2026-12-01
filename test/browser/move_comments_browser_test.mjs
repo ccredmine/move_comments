@@ -157,7 +157,8 @@ t('Q08 Zwei offene Bearbeitungsformulare: keine doppelten IDs, Auswahl und Proje
   const dups = await page.evaluate(() => {
     const count = {};
     document.querySelectorAll('[id]').forEach((x) => { count[x.id] = (count[x.id] || 0) + 1; });
-    return Object.keys(count).filter((k) => count[k] > 1);
+    // nur IDs dieses Plugins (die Kern-Checkbox journal_private_notes doppelt sich im Kern)
+    return Object.keys(count).filter((k) => count[k] > 1 && /new_issue_id|ticket|^mc-/.test(k));
   });
   assert.deepEqual(dups, [], 'doppelte IDs auf der Seite');
   // Suche und Auswahl im zweiten Formular fuellen nur dessen Feld
