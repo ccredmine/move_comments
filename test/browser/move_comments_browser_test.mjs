@@ -301,6 +301,43 @@ t('Q12 Warndialog: role=dialog, aria-modal, aria-labelledby, Fokus im Dialog, Ta
   await until(() => calls.length === 1, 'gesendete Anfrage');
 });
 
+t('Q25 Die Trefferliste haengt direkt unter dem Suchfeld, ueberdeckt weder Feld noch ID-Feld und verschiebt die Ticketliste nicht', async (page, e) => {
+  const f = await e.fixture('Q25');
+  await e.addNote(f.sameTarget, `${PREFIX} Q25 Kommentar im gleichen Projekt`);
+  const prev = await setPluginSettings(e, { show_user_tickets: true });
+  try {
+    await openEditForm(page, e, f.source, f.journal);
+    const search = page.locator(`#ticket_search_${f.journal}`);
+    const list = page.locator(`#ticket-autocomplete-list-${f.journal}`);
+    const staticList = page.locator(`#ticket-list-${f.journal}`);
+    const box = (loc) => loc.evaluate((x) => { const r = x.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, width: r.width }; });
+    const before = { static: await box(staticList), search: await box(search) };
+    await search.pressSequentially(String(f.sameTarget));
+    await until(() => list.isVisible(), 'Trefferliste');
+    const s = await box(search);
+    const l = await box(list);
+    assert.ok(Math.abs(l.top - s.bottom) <= 2, `Liste beginnt direkt unter dem Feld (${l.top} gegen ${s.bottom})`);
+    assert.ok(Math.abs(l.left - s.left) <= 2, 'Liste ist am linken Rand des Feldes ausgerichtet');
+    assert.ok(l.width >= s.width - 2, 'Liste ist mindestens so breit wie das Feld');
+    // Layout bleibt stehen: Suchfeld und Ticketliste haben dieselbe Lage wie vorher
+    assert.deepEqual(await box(search), before.search);
+    assert.deepEqual(await box(staticList), before.static);
+    // Suchfeld und ID-Feld werden nicht ueberdeckt: an ihrer Mitte liegt das Feld selbst oben
+    for (const id of [`ticket_search_${f.journal}`, `new_issue_id_${f.journal}`]) {
+      const top = await page.evaluate((x) => {
+        const el = document.getElementById(x);
+        const r = el.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+      }, id);
+      assert.ok(top, `${id} liegt nicht unter der Trefferliste`);
+    }
+    const z = await page.locator(`#ticket-autocomplete-${f.journal}`).evaluate((x) => Number(getComputedStyle(x).zIndex));
+    assert.ok(z > 0 && z < 1000, `massvoller z-index (${z})`);
+  } finally {
+    await setPluginSettings(e, prev);
+  }
+});
+
 // ---- Autocomplete (F08, F09, Q24) -------------------------------------------------------------------------
 
 t('F08 Tippen im Suchfeld fragt /move_comments_search/issues mit term und project_id ab, Trefferliste vom echten Server, Klick setzt die ID', async (page, e) => {

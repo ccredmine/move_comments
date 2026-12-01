@@ -44,6 +44,16 @@ class ViewHooksAssetsTest < MoveCommentsIntegrationTestCase
     assert_no_match(/\bon(click|mouseover|mouseout)\s*=/i, source)
   end
 
+  test 'Q25 Die Trefferliste ist per CSS unter dem Suchfeld verankert und liegt ausserhalb des Textflusses' do
+    css = File.read(File.join(PLUGIN_ROOT, 'assets/stylesheets/move_comments.css'))
+    anchor = css[/\.mc-autocomplete \{[^}]*\}/]
+    assert anchor, 'Regel .mc-autocomplete fehlt'
+    assert_match(/position:\s*absolute/, anchor)
+    assert_match(/top:\s*100%/, anchor)
+    assert_match(/z-index:\s*\d{1,2};/, anchor, 'massvoller z-index (zweistellig statt 9999)')
+    assert_match(/\.mc-search-wrap \{[^}]*position:\s*relative/, css)
+  end
+
   test 'Q12 Die Hook-Klassen sind getrennt: MoveCommentsHooks bleibt, MoveCommentsViewHooks kommt hinzu' do
     assert_equal Redmine::Hook::Listener, MoveCommentsHooks.superclass
     assert_equal Redmine::Hook::ViewListener, MoveCommentsViewHooks.superclass

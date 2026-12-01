@@ -35,19 +35,32 @@
   font-size: 12px;
 }
 
-/* Trefferliste der Ticketsuche */
-.mc-autocomplete {
+/* Trefferliste der Ticketsuche (Q25): haengt direkt unter dem Suchfeld (top: 100%), ausserhalb des Textflusses,
+   so dass die Ticketliste und der Rest des Formulars an ihrem Platz bleiben. */
+.mc-search-wrap {
   position: relative;
+  display: inline-block;
+}
+
+.mc-search-wrap input.mc-search-input {
+  display: block;
+}
+
+.mc-autocomplete {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  min-width: 260px;
+  z-index: 20;
 }
 
 .mc-suggestions {
-  position: absolute;
   background: #fff;
   border: 1px solid #ddd;
-  width: 260px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
   max-height: 180px;
   overflow-y: auto;
-  z-index: 9999;
 }
 
 .mc-suggestions .mc-option {

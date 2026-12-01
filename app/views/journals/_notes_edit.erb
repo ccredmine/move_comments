@@ -29,15 +29,19 @@
     <%= text_field_tag :new_issue_id, '', :id => mc_field_id, :class => 'mc-issue-id',
                        :placeholder => t('placeholder_move_comments_issue_id') %>
     <% if mc_search %>
-      <%= label_tag mc_search_id, t('placeholder_search_tickets'), :class => 'hidden-for-sighted' %>
-      <%= text_field_tag :ticket_search, '', :id => mc_search_id, :class => 'mc-search-input',
-                         :placeholder => t('placeholder_search_tickets'),
-                         :autocomplete => 'off',
-                         :role => 'combobox', 'aria-autocomplete' => 'list', 'aria-expanded' => 'false',
-                         'aria-controls' => mc_ac_list_id %>
-      <div id="<%= mc_ac_id %>" class="mc-autocomplete">
-        <div id="<%= mc_ac_list_id %>" class="mc-suggestions" role="listbox"
-             aria-label="<%= t('placeholder_search_tickets') %>" hidden></div>
+      <%# Q25: Suchfeld und Trefferliste stehen in einem gemeinsamen Anker (position: relative); die Liste haengt
+          unmittelbar unter dem Suchfeld und schiebt den Rest des Formulars nicht beiseite. %>
+      <div class="mc-search-wrap">
+        <%= label_tag mc_search_id, t('placeholder_search_tickets'), :class => 'hidden-for-sighted' %>
+        <%= text_field_tag :ticket_search, '', :id => mc_search_id, :class => 'mc-search-input',
+                           :placeholder => t('placeholder_search_tickets'),
+                           :autocomplete => 'off',
+                           :role => 'combobox', 'aria-autocomplete' => 'list', 'aria-expanded' => 'false',
+                           'aria-controls' => mc_ac_list_id %>
+        <div id="<%= mc_ac_id %>" class="mc-autocomplete">
+          <div id="<%= mc_ac_list_id %>" class="mc-suggestions" role="listbox"
+               aria-label="<%= t('placeholder_search_tickets') %>" hidden></div>
+        </div>
       </div>
     <% end %>
   </div>

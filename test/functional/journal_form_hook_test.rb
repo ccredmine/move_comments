@@ -166,6 +166,19 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_includes @html, 'data-mc-search-url="/move_comments_search/issues"'
   end
 
+  test 'Q25 F07 Die Trefferliste sitzt im selben Anker wie das Suchfeld (eigener Container), nicht lose in der Formularzeile' do
+    mc_settings('enable_ticket_search' => '1')
+    doc = edit_form(mc_journal(Issue.find(1), "#{P} Anker"))
+    wrap = doc.at_css("#mc-move-#{@journal_id} .mc-search-wrap")
+    assert wrap, 'Anker mc-search-wrap fehlt'
+    assert wrap.at_css("input#ticket_search_#{@journal_id}")
+    container = wrap.at_css("#ticket-autocomplete-#{@journal_id}.mc-autocomplete")
+    assert container, 'Container der Trefferliste liegt nicht im Anker'
+    assert container.at_css("#ticket-autocomplete-list-#{@journal_id}")
+    # das ID-Feld steht ausserhalb des Ankers
+    assert_nil wrap.at_css("##{field_id}")
+  end
+
   test 'F07 Mit enable_ticket_search=0 fehlen Feld, Container und Skript' do
     doc = edit_form(mc_journal(Issue.find(1), "#{P} ohne Suche"))
     assert_nil doc.at_css('[id^="ticket_search"]')
