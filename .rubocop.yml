@@ -1,0 +1,82 @@
+# RuboCop-Konfiguration für ccredmine-Plugins (Redmine 6.1, Ruby 3.4, Rails 7.2).
+# Im Plugin als `.rubocop.yml` ablegen (Kopie, siehe standards/code.md Regel 12).
+#
+# Gems: rubocop-performance und rubocop-rails stehen im Redmine-Gemfile.lock der
+# Testumgebung (rubocop 1.76.2, rubocop-performance 1.25.0, rubocop-rails 2.32.0;
+# test-env/redmine-src/Gemfile:117-120) und in Redmines eigener .rubocop.yml.
+# Ob das Testimage sie installiert, ist ungeprüft. Kein rubocop-minitest, kein
+# rubocop-rspec: nicht im Lockfile belegt, daher weggelassen.
+# Diese Datei wurde nicht ausgeführt (kein Rubocop-Lauf in dieser Phase): ungeprüft.
+#
+# Altbestand: `rubocop --auto-gen-config` schreibt .rubocop_todo.yml (wie Redmine selbst).
+
+plugins:
+  - rubocop-performance
+  - rubocop-rails
+
+AllCops:
+  TargetRubyVersion: 3.4
+  TargetRailsVersion: 7.2
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - 'db/**/*'
+    - 'vendor/**/*'
+    - 'test/fixtures/**/*'
+    - 'node_modules/**/*'
+    - 'tmp/**/*'
+
+# --- Stil, so wie er im Bestand überwiegt (projektstruktur, advanced-zeiterfassung) ---
+
+Style/FrozenStringLiteralComment:
+  Enabled: true
+  EnforcedStyle: always
+
+Style/StringLiterals:
+  EnforcedStyle: single_quotes
+
+Style/Documentation:
+  Enabled: false
+
+Style/SymbolArray:
+  EnforcedStyle: brackets
+
+Style/WordArray:
+  EnforcedStyle: percent
+
+# register-Block in init.rb: Schlüssel ausgerichtet (name        '...').
+Layout/ExtraSpacing:
+  AllowForAlignment: true
+
+# Settings::DEFAULTS mit String-Schlüsseln und ausgerichteten Werten.
+Layout/HashAlignment:
+  EnforcedHashRocketStyle: table
+  EnforcedColonStyle: table
+
+Layout/LineLength:
+  Max: 140
+
+# Kommentare und Texte sind deutsch.
+Style/AsciiComments:
+  Enabled: false
+
+Metrics:
+  Enabled: false
+
+# --- Regeln aus standards/code.md ---
+
+# Regel 7: kein hartkodierter Text in Controllern (Flash, render plain).
+Rails/I18nLocaleTexts:
+  Enabled: true
+
+# Regel 10: Hook- und View-Ausgabe nicht ungeprüft als html_safe markieren.
+Rails/OutputSafety:
+  Enabled: true
+
+# Plugin-Rake-Tasks laden die Umgebung über redmine:plugins.
+Rails/RakeEnvironment:
+  Enabled: false
+
+# Plugin-Pfade werden mit File.expand_path(..., __dir__) gebildet (init.rb).
+Rails/FilePath:
+  Enabled: false
