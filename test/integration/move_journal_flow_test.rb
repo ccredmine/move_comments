@@ -1,7 +1,7 @@
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Gesamtablaufs ueber echte Routen mit Anmeldung (F25), der Kern-Nebenwirkungen
-# beim Anlegen des neuen Journals (F35: Mails, Q02) und der fehlenden Protokollierung (F36).
+# beim Anlegen des neuen Journals (F35: Mails, Q05) und der fehlenden Protokollierung (F36).
 class MoveJournalFlowTest < MoveCommentsIntegrationTestCase
   P = MoveCommentsTestSupport::PREFIX
 
@@ -28,7 +28,7 @@ class MoveJournalFlowTest < MoveCommentsIntegrationTestCase
     assert_nil Journal.find_by(id: journal.id)
   end
 
-  test 'F35 Q02 Altverhalten: Das Verschieben loest die Kern-Benachrichtigung zum Zielticket aus' do
+  test 'Q05 F35 Das Verschieben ueber Anmeldung und Route sendet keine Benachrichtigung zum Zielticket' do
     journal = mc_journal(Issue.find(1), "#{P} Mail beim Verschieben")
     log_user('jsmith', 'jsmith')
     ActionMailer::Base.deliveries.clear
@@ -38,12 +38,8 @@ class MoveJournalFlowTest < MoveCommentsIntegrationTestCase
     end
     assert_response :success
 
-    mails = ActionMailer::Base.deliveries
-    assert_operator mails.size, :>=, 1
-    assert(mails.all? { |m| m.subject.include?('#2]') }, mails.map(&:subject).inspect)
-    recipients = mails.flat_map { |m| Array(m.to) + Array(m.cc) + Array(m.bcc) }
-    assert_includes recipients, User.find(3).mail
-    assert(mails.none? { |m| m.subject.include?('#1]') })
+    assert_empty ActionMailer::Base.deliveries.map(&:subject)
+    assert_equal 1, Journal.where(journalized_id: 2, journalized_type: 'Issue', notes: "#{P} Mail beim Verschieben").count
   end
 
   test 'F35 Ohne benachrichtigte Ereignisse (Kern-Einstellung) wird keine Mail erzeugt' do

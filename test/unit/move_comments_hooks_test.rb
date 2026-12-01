@@ -387,7 +387,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
 
   # ---- F35: Nebenwirkungen des Kerns --------------------------------------------------------
 
-  test 'F35 Das neue Journal loest die Kern-Benachrichtigung zum Zielticket aus (Q02)' do
+  test 'Q05 F35 Das Verschieben loest keine Benachrichtigung zum Zielticket aus (deliveries bleibt leer)' do
     notes = "#{MoveCommentsTestSupport::PREFIX} Benachrichtigung"
     journal = mc_journal(@source_issue, notes)
     ActionMailer::Base.deliveries.clear
@@ -396,13 +396,22 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
       move!(journal, ISSUE_TARGET)
     end
 
+    assert_empty ActionMailer::Base.deliveries.map(&:subject)
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+  end
+
+  test 'Q05 Gegenprobe: Ein regulaerer neuer Kommentar im Zielticket benachrichtigt mit denselben Einstellungen' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} regulaer"
+    ActionMailer::Base.deliveries.clear
+
+    with_settings notified_events: %w[issue_updated] do
+      Journal.create!(journalized: @target_issue, user: User.find(2), notes: notes)
+    end
+
     mails = ActionMailer::Base.deliveries
-    assert_operator mails.size, :>=, 1, 'Es wurde keine Kern-Benachrichtigung erzeugt'
-    assert(mails.all? { |m| m.subject.include?("##{ISSUE_TARGET}]") })
-    assert(mails.none? { |m| m.subject.include?("##{ISSUE_SOURCE}]") })
+    assert_operator mails.size, :>=, 1
     recipients = mails.flat_map { |m| Array(m.to) + Array(m.cc) + Array(m.bcc) }
     assert_includes recipients, User.find(3).mail # dem Zielticket 2 zugewiesen
-    assert(mails.all? { |m| m.body.to_s.include?(notes) || m.parts.any? { |p| p.body.to_s.include?(notes) } })
   end
 
   test 'F35 Der Kommentarautor wird als Beobachter des Zieltickets eingetragen (add_watcher des Kerns)' do

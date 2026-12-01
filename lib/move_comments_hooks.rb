@@ -272,6 +272,12 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       updated_by_id: (User.current.logged? ? User.current.id : nil)
     )
     
+    # Verschieben ist kein neuer Kommentar (Q05, Befund Q02 der Liste): keine Kern-Benachrichtigung
+    # ("<Autor> hat aktualisiert") an Beobachter, Zugewiesene und Erwaehnte des Zieltickets und keine
+    # Mail unter dem Namen des Originalautors. Der Autor wird weiterhin als Beobachter eingetragen,
+    # wenn der Kern das fuer neue Kommentare vorsieht (add_watcher).
+    new_journal.notify = false
+
     return nil unless new_journal.save
     
     # Move attachments referenced by the source journal to the target issue
