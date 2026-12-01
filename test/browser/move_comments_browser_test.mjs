@@ -61,12 +61,13 @@ t('F01 Administration > Plugins: Eintrag mit Name, Version 0.2.1 und Autor', asy
   assert.match(text, /Leander Kretschmer/);
 });
 
-t('F02 Einstellungsseite: sechs Haken in fester Reihenfolge, Vorgaben des Seeds', async (page, e) => {
+t('F02 Einstellungsseite: sieben Haken in fester Reihenfolge, Vorgaben des Seeds', async (page, e) => {
   await page.goto(e.url('/settings/plugin/redmine_move_comments'), { waitUntil: 'domcontentloaded' });
   const names = await page.locator('input[type="checkbox"][name^="settings["]').evaluateAll((els) => els.map((x) => x.name));
   assert.deepEqual(names, [
     'settings[show_user_tickets]', 'settings[enable_ticket_search]', 'settings[redirect_after_move]',
     'settings[show_owned_tickets]', 'settings[show_commented_tickets]', 'settings[show_project_info]',
+    'settings[subticket_move_enabled]',
   ]);
   assert.equal(await page.locator('input[name="settings[enable_ticket_search]"]').isChecked(), true); // Seed
   assert.equal(await page.locator('input[name="settings[redirect_after_move]"]').isChecked(), false);

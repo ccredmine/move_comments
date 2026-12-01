@@ -9,3 +9,13 @@
     <em class="info"><%= l("text_mc_#{name}_info") %></em>
   </p>
 <% end %>
+<%# K3 (Ziehen in Untertickets): Der Schluessel hat keinen Vorgabewert. Das Hidden-Feld speichert beim Abwaehlen
+    ausdruecklich '0', damit ein ausgeschaltetes Feld nicht auf den alten Wert aus journal_navigator zurueckfaellt.
+    Angezeigt wird der wirksame Wert (eigener Wert, sonst der alte aus journal_navigator). %>
+<p>
+  <%= label_tag 'settings_subticket_move_enabled', l('label_mc_subticket_move_enabled') %>
+  <%= hidden_field_tag 'settings[subticket_move_enabled]', '0', :id => nil %>
+  <%= check_box_tag 'settings[subticket_move_enabled]', '1', RedmineMoveComments::Settings.subticket_move_enabled?,
+                    :id => 'settings_subticket_move_enabled' %>
+  <em class="info"><%= l('text_mc_subticket_move_enabled_info') %></em>
+</p>

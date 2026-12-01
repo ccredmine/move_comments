@@ -41,6 +41,60 @@ class RedmineMoveCommentsTest < MoveCommentsUnitTestCase
     assert_not RedmineMoveComments::Settings.bool('gibt_es_nicht')
   end
 
+  # ---- K3: subticket_move_enabled (eigener Schluessel, Rueckfall auf journal_navigator, nur lesend) ------
+
+  def mc_with_legacy(value, &block)
+    legacy = value.nil? ? {} : { 'subticket_move_enabled' => value }
+    RedmineMoveComments::Settings.stub(:legacy_raw, legacy, &block)
+  end
+
+  test 'K3 subticket_move_enabled: der Schluessel hat keinen Vorgabewert (sonst gaebe es nie einen Rueckfall)' do
+    assert_not RedmineMoveComments::Settings::DEFAULTS.key?('subticket_move_enabled')
+  end
+
+  test 'K3 subticket_move_enabled: Fall 1, eigener Wert 1 gilt, auch wenn journal_navigator 0 hat' do
+    mc_settings('subticket_move_enabled' => '1')
+    mc_with_legacy('0') { assert RedmineMoveComments::Settings.subticket_move_enabled? }
+  end
+
+  test 'K3 subticket_move_enabled: Fall 2, eigener Wert 0 gilt, auch wenn journal_navigator 1 hat' do
+    mc_settings('subticket_move_enabled' => '0')
+    mc_with_legacy('1') { assert_not RedmineMoveComments::Settings.subticket_move_enabled? }
+  end
+
+  test 'K3 subticket_move_enabled: Fall 3, nicht gesetzt faellt auf den Wert von journal_navigator zurueck' do
+    mc_settings
+    mc_with_legacy('1') { assert RedmineMoveComments::Settings.subticket_move_enabled? }
+    mc_with_legacy('0') { assert_not RedmineMoveComments::Settings.subticket_move_enabled? }
+    mc_settings('subticket_move_enabled' => '')
+    mc_with_legacy('1') { assert RedmineMoveComments::Settings.subticket_move_enabled?, 'leer zaehlt als nicht gesetzt' }
+  end
+
+  test 'K3 subticket_move_enabled: Fall 4, nicht gesetzt und journal_navigator fehlt ergibt aus' do
+    mc_settings
+    mc_with_legacy(nil) { assert_not RedmineMoveComments::Settings.subticket_move_enabled? }
+  end
+
+  test 'K3 subticket_move_enabled: legacy_raw ist leer ohne journal_navigator, liest sonst nur und schreibt nie' do
+    Redmine::Plugin.stub(:installed?, false) { assert_equal({}, RedmineMoveComments::Settings.legacy_raw) }
+    # Der Zugriff Setting.plugin_redmine_journal_navigator gibt es nur mit installiertem Nachbarn.
+    skip 'journal_navigator nicht installiert (nur der Teil ohne Nachbarn wurde geprueft)' unless
+      Setting.respond_to?(:plugin_redmine_journal_navigator)
+
+    Redmine::Plugin.stub(:installed?, true) do
+      Setting.stub(:plugin_redmine_journal_navigator, { 'subticket_move_enabled' => '1' }) do
+        assert_equal({ 'subticket_move_enabled' => '1' }, RedmineMoveComments::Settings.legacy_raw)
+      end
+    end
+  end
+
+  test 'K3 subticket_move_enabled: ein Lesefehler beim alten Ort ergibt aus' do
+    mc_settings
+    Redmine::Plugin.stub(:installed?, ->(*) { raise StandardError, 'simuliert' }) do
+      assert_not RedmineMoveComments::Settings.subticket_move_enabled?
+    end
+  end
+
   test 'Settings: ein Fehler beim Lesen ergibt die Vorgabewerte' do
     Setting.stub(:plugin_redmine_move_comments, -> { raise StandardError, 'simuliert' }) do
       assert_equal RedmineMoveComments::Settings::DEFAULTS, RedmineMoveComments::Settings.all

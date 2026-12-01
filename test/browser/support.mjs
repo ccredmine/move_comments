@@ -214,10 +214,12 @@ export class Suite {
 // ---- Hilfen fuer Seiten und Einstellungen -------------------------------------------------------
 
 // Plugin-Einstellungen (Haken) als Administrator setzen; liefert die vorherigen Werte zum Zuruecksetzen.
-export async function setPluginSettings(env, values) {
+// pluginId: Plugin, dessen Einstellungsseite bedient wird (Vorgabe: dieses Plugin; fuer den alten journal_navigator
+// im Mischbetrieb redmine_journal_navigator).
+export async function setPluginSettings(env, values, pluginId = 'redmine_move_comments') {
   const page = await env.page('admin');
   try {
-    await page.goto(env.url('/settings/plugin/redmine_move_comments'), { waitUntil: 'domcontentloaded' });
+    await page.goto(env.url(`/settings/plugin/${pluginId}`), { waitUntil: 'domcontentloaded' });
     const prev = {};
     for (const [key, on] of Object.entries(values)) {
       const box = page.locator(`input[type="checkbox"][name="settings[${key}]"]`);

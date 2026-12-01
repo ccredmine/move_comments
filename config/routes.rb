@@ -10,3 +10,10 @@ get 'move_comments_search/issues',
 get 'move_comments_search/check_issue_project',
     to: 'move_comments_search#check_issue_project',
     as: 'move_comments_search_check_issue_project'
+# K3: Verschieben per Ziehen in ein Unterticket (Vertrag 6). Der Pfad stammt aus journal_navigator und bleibt
+# gleich, damit die Oberflaeche und Aufrufer nichts aendern muessen. Ist das alte journal_navigator mit seiner
+# eigenen Route noch installiert, steht dessen Route in der Routentabelle zuerst (Plugins laden alphabetisch) und
+# gewinnt; diese Route ist dann nur ein ungenutzter Zwilling (siehe Mischbetrieb im Aenderungsbericht).
+post 'journal_navigator/move_comment',
+     to: 'move_comments_drag#move_comment',
+     as: 'move_comments_drag_move_comment'
