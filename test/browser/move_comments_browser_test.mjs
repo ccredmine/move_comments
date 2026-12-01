@@ -273,7 +273,7 @@ t('F20 Ohne Ziel-ID wird sofort normal gespeichert, ohne Pruefung (echter Server
   assert.ok(!calls[0].get('new_issue_id'));
 });
 
-t('F23 Scheitert die Pruefung (unbekanntes Ticket, 404), wird das Formular ohne Rueckfrage gesendet; der Server lehnt die ID ab', async (page, e) => {
+t('F23 Scheitert die Pruefung (unbekanntes Ticket, 404), wird das Formular ohne Rueckfrage gesendet', async (page, e) => {
   const f = await e.fixture('F23');
   const calls = await stubJournalUpdate(page, f.journal);
   const checks = watchChecks(page);
