@@ -1,0 +1,331 @@
+/* redmine_move_comments (K3): Kommentar auf ein Unterticket ziehen oder per Auswahlliste verschieben.
+   Uebernommen aus journal_navigator (comment_move.css). Design-Standard: Alle Selektoren tragen das Praefix mc-drag-
+   (TH1), kein !important (TH2), Farben nur ueber Variablen, Abstaende und Schriftgroessen in em (A2), Zustand ueber
+   Zusatzklassen. Die Variablen stehen auf :where(:root) (Spezifitaet 0, TH4); ein Theme kann sie ueberschreiben.
+   Einzige Animation sind kurze Uebergaenge (Dock, Griff, Ausblenden); mit prefers-reduced-motion entfallen sie.
+   Hinweis: Die Klasse jn-move-active am body gehoert zum Vertrag mit journal_navigator (journal_collapse.js) und
+   steht deshalb unveraendert im Selektor des Docks. */
+
+:where(:root) {
+  --mc-drag-accent: #507aaa;
+  --mc-drag-accent-deep: #3d6f99;
+  --mc-drag-accent-text: #2d5c9e;
+  --mc-drag-accent-bg: #e8f0f9;
+  --mc-drag-focus: #169;
+  --mc-drag-focus-ring: rgba(17, 102, 153, 0.25);
+  --mc-drag-over-bg: #e3f1ff;
+  --mc-drag-done-bg: #dff5e6;
+  --mc-drag-surface: #fff;
+  --mc-drag-text: #333;
+  --mc-drag-text-muted: #666;
+  --mc-drag-border: #ccc;
+  --mc-drag-text-inverse: #fff;
+  --mc-drag-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --mc-drag-z: 100;
+  --mc-drag-speed: 120ms;
+  --mc-drag-speed-slow: 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(:root) {
+    --mc-drag-speed: 1ms;
+    --mc-drag-speed-slow: 1ms;
+  }
+}
+
+/* --- Schalter ueber dem Verlauf -------------------------------------------- */
+
+.mc-drag-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.6em;
+}
+
+.mc-drag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.3em 0.75em;
+  background: var(--mc-drag-surface);
+  border: 1px solid var(--mc-drag-accent);
+  border-radius: 3px;
+  color: var(--mc-drag-accent-text);
+  font: inherit;
+  font-weight: bold;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color var(--mc-drag-speed) ease, color var(--mc-drag-speed) ease;
+}
+
+.mc-drag-toggle:hover {
+  background: var(--mc-drag-accent-bg);
+}
+
+.mc-drag-toggle:focus-visible {
+  outline: 2px solid var(--mc-drag-focus);
+  outline-offset: 1px;
+}
+
+.mc-drag-toggle-icon {
+  font-size: 1.15em;
+  line-height: 1;
+}
+
+.mc-drag-toggle[aria-pressed="true"] {
+  background: var(--mc-drag-accent);
+  border-color: var(--mc-drag-accent-deep);
+  color: var(--mc-drag-text-inverse);
+}
+
+.mc-drag-toggle[aria-pressed="true"]:hover {
+  background: var(--mc-drag-accent-deep);
+}
+
+/* --- Griff an jedem Kommentar (nur im Verschiebemodus sichtbar) --------------- */
+
+.mc-drag-handle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: 0.6em;
+  padding: 0.05em 0.6em;
+  background: var(--mc-drag-accent-bg);
+  border: 1px solid var(--mc-drag-accent);
+  border-radius: 4px;
+  color: var(--mc-drag-accent-text);
+  font-size: 1.3em;
+  line-height: 1.5;
+  cursor: grab;
+  user-select: none;
+  vertical-align: middle;
+  transition: background-color var(--mc-drag-speed) ease, color var(--mc-drag-speed) ease;
+}
+
+.mc-drag-mode .mc-drag-handle {
+  display: inline-flex;
+}
+
+.mc-drag-handle:hover {
+  background: var(--mc-drag-accent);
+  border-color: var(--mc-drag-accent-deep);
+  color: var(--mc-drag-text-inverse);
+}
+
+.mc-drag-handle:focus-visible {
+  outline: 2px solid var(--mc-drag-focus);
+  outline-offset: 1px;
+}
+
+.mc-drag-handle.mc-drag-dragging {
+  cursor: grabbing;
+  opacity: 0.5;
+}
+
+/* --- Zustand des Kommentars beim Verschieben ----------------------------------- */
+
+.mc-drag-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Die Hoehe setzt das Skript inline (dynamische Zahl): zuerst auf die aktuelle Hoehe, dann auf 0. */
+.mc-drag-removing {
+  transition: max-height var(--mc-drag-speed-slow) ease, opacity var(--mc-drag-speed-slow) ease;
+  opacity: 0;
+  overflow: hidden;
+}
+
+/* --- Ablageziele: Zeilen des Unterticket-Baums und Chips im Dock ---------------- */
+
+tr.mc-drag-drop {
+  transition: background-color var(--mc-drag-speed) ease, outline var(--mc-drag-speed) ease;
+}
+
+tr.mc-drag-over {
+  background-color: var(--mc-drag-over-bg);
+  outline: 2px dashed var(--mc-drag-focus);
+  outline-offset: -2px;
+}
+
+tr.mc-drag-done {
+  background-color: var(--mc-drag-done-bg);
+}
+
+/* --- Dock am unteren Rand, nur waehrend des Ziehens ------------------------------ */
+
+.mc-drag-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 0.75em;
+  z-index: var(--mc-drag-z);
+  box-sizing: border-box;
+  width: min(60em, calc(100vw - 1.5em));
+  padding: 0.6em 0.75em;
+  background: var(--mc-drag-surface);
+  border: 1px solid var(--mc-drag-accent);
+  border-radius: 4px;
+  box-shadow: var(--mc-drag-shadow);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 0.75em);
+  transition: opacity var(--mc-drag-speed) ease, transform var(--mc-drag-speed) ease, visibility var(--mc-drag-speed);
+}
+
+body.jn-move-active .mc-drag-dock,
+body.mc-drag-active .mc-drag-dock {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.mc-drag-dock-status {
+  margin-bottom: 0.45em;
+  color: var(--mc-drag-accent-text);
+  font-size: 0.9em;
+  font-weight: bold;
+}
+
+.mc-drag-dock-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.mc-drag-chip {
+  display: inline-flex;
+  gap: 0.45em;
+  box-sizing: border-box;
+  max-width: 22em;
+  padding: 0.3em 0.6em;
+  background: var(--mc-drag-accent-bg);
+  border: 1px dashed var(--mc-drag-accent);
+  border-radius: 3px;
+  color: var(--mc-drag-accent-text);
+  white-space: nowrap;
+  transition: background-color var(--mc-drag-speed) ease;
+}
+
+/* "#203  erste Woerter des Titels": gleich in Dock und Auswahlliste */
+.mc-drag-target-id {
+  flex: none;
+  font-weight: bold;
+}
+
+.mc-drag-target-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-drag-chip.mc-drag-over {
+  background: var(--mc-drag-over-bg);
+  border-style: solid;
+  border-color: var(--mc-drag-focus);
+  box-shadow: 0 0 0 3px var(--mc-drag-focus-ring);
+}
+
+/* --- Auswahlliste nach Klick auf den Griff --------------------------------------- */
+
+.mc-drag-picker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--mc-drag-z);
+  box-sizing: border-box;
+  width: min(26em, calc(100vw - 1.2em));
+  padding: 0.45em;
+  background: var(--mc-drag-surface);
+  border: 1px solid var(--mc-drag-accent);
+  border-radius: 4px;
+  box-shadow: var(--mc-drag-shadow);
+  color: var(--mc-drag-text);
+}
+
+.mc-drag-picker[hidden],
+.mc-drag-pick[hidden],
+.mc-drag-picker-empty[hidden] {
+  display: none;
+}
+
+.mc-drag-picker-title {
+  padding: 0.3em 0.45em 0.45em;
+  color: var(--mc-drag-accent-text);
+  font-size: 0.9em;
+  font-weight: bold;
+}
+
+.mc-drag-picker-filter {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 0.45em;
+  padding: 0.3em 0.45em;
+  border: 1px solid var(--mc-drag-border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.mc-drag-picker-filter:focus-visible {
+  border-color: var(--mc-drag-focus);
+  outline: 2px solid var(--mc-drag-focus-ring);
+}
+
+.mc-drag-picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(16em, 40vh);
+  overflow-y: auto;
+}
+
+.mc-drag-pick {
+  display: flex;
+  gap: 0.6em;
+  align-items: baseline;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.45em 0.6em;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mc-drag-pick:hover,
+.mc-drag-pick:focus-visible {
+  background: var(--mc-drag-accent-bg);
+  color: var(--mc-drag-accent-text);
+}
+
+.mc-drag-pick:focus-visible {
+  outline: 2px solid var(--mc-drag-focus);
+  outline-offset: -2px;
+}
+
+.mc-drag-pick-last {
+  border-left-color: var(--mc-drag-accent);
+}
+
+.mc-drag-picker-empty {
+  padding: 0.45em 0.6em;
+  color: var(--mc-drag-text-muted);
+  font-size: 0.9em;
+}
+
+/* Beim Drucken weg. Die Regeln stehen nach den Anzeigeregeln oben und haben gleiche Spezifitaet. */
+@media print {
+  .mc-drag-toolbar,
+  .mc-drag-mode .mc-drag-handle,
+  .mc-drag-picker,
+  .mc-drag-dock {
+    display: none;
+  }
+}

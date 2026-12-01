@@ -7,6 +7,8 @@ module RedmineMoveComments
     class PluginsLoadedHook < Redmine::Hook::Listener
       def after_plugins_loaded(_context = {})
         RedmineMoveComments::MailHandlerCompat.apply
+        # K3: Warnung, wenn das alte journal_navigator noch eine eigene Drag-Oberflaeche mitbringt.
+        RedmineMoveComments::DragUi.warn_if_legacy
       rescue StandardError => e
         RedmineMoveComments.log(:error, "compatibility partial not set up: #{RedmineMoveComments.describe_error(e)}")
       end
