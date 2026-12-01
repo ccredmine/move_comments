@@ -174,26 +174,43 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     User.current
   end
 
+  # Normalisiert die eingegebene Ziel-ID (Q14): Leerraum und ein fuehrendes "#" werden entfernt
+  # (die Suche liefert "#123" ebenfalls so), danach muss die Eingabe eine reine positive Ganzzahl sein.
+  # "12abc", "-5", "1.5" oder "abc" ergeben nil (vorher las Rails "12abc" als Ticket 12).
+  #
+  # @param raw [String, Integer, nil] Eingabe
+  # @return [Integer, nil] Ticket-ID oder nil, wenn die Eingabe keine gueltige ID ist
+  def normalize_issue_id(raw)
+    text = raw.to_s.strip.delete_prefix('#').strip
+    return nil unless text.match?(/\A\d+\z/)
+
+    id = text.to_i
+    id.positive? ? id : nil
+  end
+
   # Finds the target issue by ID with error handling
   #
-  # Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss fuer ihn sichtbar sein, er muss dort
-  # Kommentare hinzufuegen duerfen (Recht add_issue_notes im Zielprojekt) und bei privater Notiz auch
-  # set_notes_private. Jeder Verstoss ergibt nil, wie bei einem unbekannten Ticket (kein Hinweis darauf,
-  # ob das Ticket existiert).
+  # Die ID wird zuerst normalisiert (Q14). Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss
+  # fuer ihn sichtbar sein, er muss dort Kommentare hinzufuegen duerfen (Recht add_issue_notes im
+  # Zielprojekt) und bei privater Notiz auch set_notes_private. Jeder Verstoss ergibt nil, wie bei einem
+  # unbekannten Ticket (kein Hinweis darauf, ob das Ticket existiert).
   # 
   # @param issue_id [String, Integer] The ID of the target issue
   # @param user [User, nil] der handelnde Benutzer oder nil (Systemaufruf ohne Rechtepruefung)
   # @param journal [Journal, nil] das zu verschiebende Journal (fuer die private Kennzeichnung)
   # @return [Issue, nil] The found issue or nil if not found/invalid/not allowed
   def find_target_issue(issue_id, user = nil, journal = nil)
-    return Issue.find(issue_id) unless user
+    id = normalize_issue_id(issue_id)
+    return nil unless id
 
-    issue = Issue.visible(user).find_by(id: issue_id)
+    return Issue.find_by(id: id) unless user
+
+    issue = Issue.visible(user).find_by(id: id)
     return nil unless issue && issue.notes_addable?(user)
     return nil if journal&.private_notes? && !user.allowed_to?(:set_notes_private, issue.project)
 
     issue
-  rescue ActiveRecord::RecordNotFound, ArgumentError
+  rescue ActiveRecord::RecordNotFound, ActiveModel::RangeError, ArgumentError
     nil
   end
   

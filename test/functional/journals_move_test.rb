@@ -185,14 +185,23 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_includes response.body, 'a&#39;b&quot;c'
   end
 
-  test 'F38 #12 und reine Buchstaben sind ungueltig' do
+  test 'Q14 F38 Reine Buchstaben und Mischformen wie 2abc sind ungueltig' do
     journal = mc_journal(@source, "#{P} Formate")
-    ['#2', 'abc'].each do |bad|
+    ['abc', '2abc'].each do |bad|
       assert_no_difference 'Journal.count' do
         update(journal, "#{P} Formate", new_issue_id: bad)
       end
       assert_includes response.body, "alert('Wrong target issue ID specified: #{CGI.escapeHTML(bad)}."
     end
+  end
+
+  test 'Q14 Eine ID mit fuehrendem # wird akzeptiert (wie die Suche sie liefert)' do
+    journal = mc_journal(@source, "#{P} Raute")
+    update(journal, "#{P} Raute", new_issue_id: "##{@target.id}")
+    assert_response :success
+    assert_not_includes response.body, 'alert('
+    assert_equal 1, mc_moved_journals(@target, "#{P} Raute").size
+    assert_nil Journal.find_by(id: journal.id)
   end
 
   # ---- F39 ------------------------------------------------------------------------------

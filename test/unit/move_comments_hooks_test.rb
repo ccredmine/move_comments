@@ -124,12 +124,35 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_equal 0, Reaction.where(reactable_type: 'Journal', reactable_id: journal.id).count
   end
 
-  test 'F25 Die Ziel-ID wird als Ganzzahl gelesen: 2abc landet in Ticket 2' do
+  test 'Q14 F25 Die Ziel-ID wird streng als Ganzzahl gelesen: 2abc ist ungueltig und wird nicht mehr als Ticket 2 gelesen' do
     notes = "#{MoveCommentsTestSupport::PREFIX} 2abc"
     journal = mc_journal(@source_issue, notes)
-    move!(journal, '2abc')
-    assert_equal 1, mc_moved_journals(@target_issue, notes).size
-    assert_nil journal.wrong_new_issue_id
+    assert_no_difference 'Journal.count' do
+      move!(journal, '2abc')
+    end
+    assert_empty mc_moved_journals(@target_issue, notes)
+    assert_equal '2abc', journal.wrong_new_issue_id
+  end
+
+  test 'Q14 Fuehrendes # und Leerraum um die Ziel-ID werden entfernt' do
+    ['#2', ' 2 ', ' #2', '# 2', "2\n", 2].each_with_index do |input, i|
+      notes = "#{MoveCommentsTestSupport::PREFIX} normalisiert #{i}"
+      journal = mc_journal(@source_issue, notes)
+      move!(journal, input)
+      assert_nil journal.wrong_new_issue_id, "Eingabe #{input.inspect}"
+      assert_equal 1, mc_moved_journals(@target_issue, notes).size, "Eingabe #{input.inspect}"
+    end
+  end
+
+  test 'Q14 Nicht-Zahlen, negative, Dezimal-, Null- und uebergrosse IDs sind ungueltig' do
+    ['abc', '-5', '1.5', '0', '#', '##2', '2 3', '0x2', '99999999999999999999999'].each do |bad|
+      journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} ungueltig #{bad}")
+      assert_no_difference 'Journal.count' do
+        move!(journal, bad)
+      end
+      assert_equal bad, journal.wrong_new_issue_id, "Eingabe #{bad.inspect}"
+    end
+    assert_empty MoveCommentsTestRecorder.calls
   end
 
   # ---- Q01: Rechtepruefung im Zielticket (nur bei Aufruf aus einer Anfrage) --------------------
@@ -404,7 +427,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
   # ---- F38: ungueltige Ziel-ID ----------------------------------------------------------------
 
   test 'F38 Ungueltige Ziel-IDs werden gemerkt, nichts wird verschoben, kein Folge-Hook' do
-    ['99999999', 'abc', '#2', '-5'].each do |bad|
+    ['99999999', 'abc', '2abc', '-5'].each do |bad|
       notes = "#{MoveCommentsTestSupport::PREFIX} falsche ID #{bad}"
       journal = mc_journal(@source_issue, notes)
       assert_no_difference 'Journal.count' do
