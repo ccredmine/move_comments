@@ -240,8 +240,10 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     second = mc_journal(Issue.find(1), "#{P} Zwei")
     doc2 = edit_form(second)
 
-    ids1 = doc1.css('[id]').map { |e| e['id'] }
-    ids2 = doc2.css('[id]').map { |e| e['id'] }
+    # nur die IDs dieses Plugins (die Kern-Checkbox journal_private_notes ist nicht Sache des Plugins)
+    plugin_ids = ->(doc) { doc.css('[id]').map { |e| e['id'] }.grep(/new_issue_id|ticket/) }
+    ids1 = plugin_ids.call(doc1)
+    ids2 = plugin_ids.call(doc2)
     assert_empty ids1 & ids2, 'zwei Formulare auf einer Seite duerfen keine ID teilen'
     assert_equal ids1.size, ids1.uniq.size
     [first, second].zip([ids1, ids2]).each do |journal, ids|
