@@ -1,14 +1,12 @@
 require File.expand_path('../test_helper', __dir__)
 
-# Bestandstests der Such-Endpunkte (F10 bis F16). Die Routen fehlen im Altcode in der
-# Routentabelle (Q24, siehe test/integration/search_routes_test.rb); die Tests stellen sie
-# ueber mc_ensure_search_routes bereit, damit die Controller-Aktionen pruefbar sind.
+# Tests der Such-Endpunkte (F10 bis F16). Die Routen stehen seit der Korrektur Q10/Q24 in
+# config/routes.rb (siehe test/integration/search_routes_test.rb); die Tests brauchen keine Hilfsroutinen mehr.
 class MoveCommentsSearchControllerTest < MoveCommentsFunctionalTestCase
   P = MoveCommentsTestSupport::PREFIX
 
   def setup
     super
-    mc_ensure_search_routes # Q24: wird mit der Routen-Korrektur entfernt
     @request.session[:user_id] = 2
     @request.headers['Accept'] = 'application/json'
   end

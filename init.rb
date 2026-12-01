@@ -20,8 +20,4 @@ Redmine::Plugin.register :redmine_move_comments do
   }, :partial => 'settings/move_comments_settings'
 end
 
-# Routes for autocomplete search
-RedmineApp::Application.routes.draw do
-  get 'move_comments_search/issues', to: 'move_comments_search#issues'
-  get 'move_comments_search/check_issue_project', to: 'move_comments_search#check_issue_project'
-end
+# Die Routen der Ticket-Suche stehen in config/routes.rb (Q10, Q24).

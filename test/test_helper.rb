@@ -85,39 +85,6 @@ module MoveCommentsTestSupport
     Redmine::Hook.hook_listeners(:controller_journals_edit_post).find { |l| l.class.name == 'MoveCommentsHooks' }
   end
 
-  # Q24 (Altverhalten): Die Routen /move_comments_search/* stehen in init.rb in einem eigenen
-  # `RedmineApp::Application.routes.draw` und fehlen je nach Ladereihenfolge in der Routentabelle.
-  # Controller-Tests (F10 bis F16) brauchen sie; dieser Helfer stellt sie bereit, falls sie fehlen.
-  # Q24: wird mit der Routen-Korrektur (config/routes.rb) entfernt.
-  def mc_ensure_search_routes
-    return if mc_search_routes_present?
-
-    Rails.application.routes.disable_clear_and_finalize = true
-    Rails.application.routes.draw do
-      get 'move_comments_search/issues', to: 'move_comments_search#issues'
-      get 'move_comments_search/check_issue_project', to: 'move_comments_search#check_issue_project'
-    end
-    # Der Formatter hat seine Routenliste ggf. schon zwischengespeichert (URL-Erzeugung im Test)
-    Rails.application.routes.formatter.clear
-  ensure
-    Rails.application.routes.disable_clear_and_finalize = false
-  end
-
-  def mc_search_routes_present?
-    MoveCommentsTestSupport.search_routes_present?
-  end
-
-  def self.search_routes_present?
-    Rails.application.routes.recognize_path('/move_comments_search/issues', method: :get)
-    true
-  rescue ActionController::RoutingError
-    false
-  end
-
-  # Routenzustand unmittelbar nach dem Laden der Anwendung, bevor ein Test den Helfer
-  # mc_ensure_search_routes benutzt hat (Q24: Grundlage des Routen-Tests).
-  SEARCH_ROUTES_AT_LOAD = search_routes_present?
-
   # Antworten auf Bearbeiten-Anfragen sind JavaScript mit eingebettetem, escaptem HTML;
   # fuer Inhaltspruefungen wird das Escaping der JS-Zeichenkette zurueckgenommen.
   def mc_unescape_js(text)
