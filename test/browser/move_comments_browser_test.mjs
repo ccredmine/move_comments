@@ -115,23 +115,25 @@ t('F07 Mit enable_ticket_search=1 (Seed) erscheint das Suchfeld mit Platzhalter 
   assert.equal(await page.locator('#ticket-autocomplete-list').isVisible(), false);
 });
 
-t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellprojekt, Projektname, Klick uebernimmt die ID', async (page, e) => {
+t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellprojekt, aufsteigend nach ID, hoechstens 15, Projektname, Klick uebernimmt die ID', async (page, e) => {
   const f = await e.fixture('F17');
   await e.addNote(f.sameTarget, `${PREFIX} F17 Kommentar im gleichen Projekt`); // Autor admin: Basis der Liste (F18)
   const prev = await setPluginSettings(e, { show_user_tickets: true, show_project_info: true });
   try {
     await openEditForm(page, e, f.source, f.journal);
     const list = page.locator('#ticket-list .ticket-item');
-    assert.ok((await list.count()) >= 2);
-    const ids = await list.evaluateAll((els) => els.map((x) => x.querySelector('div').textContent.trim()));
-    assert.ok(ids.includes(`#${f.source}`), ids.join(','));
-    assert.ok(ids.includes(`#${f.sameTarget}`), ids.join(','));
-    assert.ok(!ids.includes(`#${f.otherTarget}`), 'Tickets anderer Projekte gehoeren nicht in die Liste (F18)');
+    const n = await list.count();
+    assert.ok(n >= 2 && n <= 15, `Anzahl ${n}`);
+    const ids = await list.evaluateAll((els) => els.map((x) => Number(x.querySelector('div').textContent.trim().slice(1))));
+    assert.deepEqual(ids, [...ids].sort((a, b) => a - b), 'aufsteigend nach ID');
+    assert.equal(new Set(ids).size, ids.length, 'ohne Dubletten');
+    assert.ok(!ids.includes(f.otherTarget), 'Tickets anderer Projekte gehoeren nicht in die Liste (F18)');
+    // Auf einem Stapel mit vielen Testtickets verdraengt das Limit von 15 neue Tickets (aufsteigende Sortierung)
     const projects = await list.evaluateAll((els) => els.map((x) => x.querySelectorAll('div')[2] && x.querySelectorAll('div')[2].textContent));
     assert.ok(projects.every((p) => p === e.alpha.name), projects.join(','));
     assert.match(await page.locator(`#journal-${f.journal}-form`).innerText(), /Click to select|Klicken zum Ausw[aä]hlen/);
-    await list.filter({ hasText: `#${f.sameTarget}` }).first().click();
-    assert.equal(await page.inputValue('#new_issue_id'), String(f.sameTarget));
+    await list.first().click();
+    assert.equal(await page.inputValue('#new_issue_id'), String(ids[0]));
   } finally {
     await setPluginSettings(e, prev);
   }
