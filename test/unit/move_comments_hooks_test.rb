@@ -501,18 +501,36 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_empty MoveCommentsTestRecorder.calls
   end
 
-  # ---- F39: neues Journal nicht speicherbar ---------------------------------------------------
+  # ---- F39 / Q07: neues Journal nicht speicherbar ---------------------------------------------
 
-  test 'F39 Leere Notiz: Das neue Journal wird nicht gespeichert, kein Folge-Hook, keine Meldung, Quelle bleibt' do
+  test 'Q07 F39 Leere Notiz: nichts wird verschoben, Fehler wird gemeldet (wrong_new_issue_id), kein Folge-Hook, Logzeile mit IDs' do
     journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} wird geleert")
     journal.update_columns(notes: '')
 
-    assert_no_difference 'Journal.count' do
-      assert_nil move!(journal, ISSUE_TARGET)
+    log, captured = capture_log do
+      assert_no_difference 'Journal.count' do
+        assert_nil move!(journal, ISSUE_TARGET)
+      end
     end
-    assert_nil journal.wrong_new_issue_id
+    assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id
     assert_not_nil Journal.find_by(id: journal.id)
     assert_empty MoveCommentsTestRecorder.calls
+    if captured
+      lines = log.lines.select { |l| l.include?('[MoveComments]') }
+      assert_equal 1, lines.size, lines.inspect
+      assert_includes lines.first, "Journal ##{journal.id} was not moved to issue ##{ISSUE_TARGET}"
+    end
+  end
+
+  test 'Q07 Bei nicht gespeichertem neuen Journal wird auch mit redirect_after_move nicht weitergeleitet' do
+    mc_settings('redirect_after_move' => '1')
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} leer mit Weiterleitung")
+    journal.update_columns(notes: '')
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_not journal.respond_to?(:moved_to_issue_id) && journal.moved_to_issue_id.present?
+    assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id
   end
 
   # ---- Q06: Ergebnis des Verschiebens ---------------------------------------------------------

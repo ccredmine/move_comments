@@ -220,16 +220,23 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
   # ---- F39 ------------------------------------------------------------------------------
 
-  test 'F39 Leerer Text mit Ziel-ID: nichts wird verschoben, kein Alert, kein Folge-Hook, Journal bleibt mit leerer Notiz' do
+  test 'Q07 F39 Leerer Text mit Ziel-ID: nichts wird verschoben, der Alert meldet es, kein Folge-Hook, Journal bleibt mit leerer Notiz' do
     journal = mc_journal(@source, "#{P} wird geleert")
     assert_no_difference 'Journal.count' do
       update(journal, '', new_issue_id: @target.id)
     end
     assert_response :success
     assert_equal '', Journal.find(journal.id).notes.to_s
-    assert_not_includes response.body, 'alert('
+    assert_includes response.body, "alert('Wrong target issue ID specified: #{@target.id}."
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
     assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'Q07 Leerer Text mit Ziel-ID und redirect_after_move=1: keine Weiterleitung auf das Zielticket' do
+    mc_settings('redirect_after_move' => '1')
+    journal = mc_journal(@source, "#{P} wird geleert, Weiterleitung")
+    update(journal, '', new_issue_id: @target.id)
+    assert_not_includes response.body, 'window.location'
   end
 
   test 'Q03 F40 Fehler mitten im Verschieben: die Anfrage bricht ab, es bleibt kein Teilzustand (Rollback)' do

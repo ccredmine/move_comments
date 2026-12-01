@@ -18,9 +18,8 @@
 #
 # Ergebnis (am Journal, das uebergeben wurde, und als Rueckgabewert)
 #   - Kein Verschiebewunsch (leere ID): Rueckgabe nil, wrong_new_issue_id nil.
-#   - Ziel ungueltig, nicht erlaubt oder gleich dem Quellticket:
+#   - Ziel ungueltig, nicht erlaubt, gleich dem Quellticket oder das neue Journal nicht speicherbar:
 #     journal.wrong_new_issue_id = eingegebene ID (Anzeige als Alert), nichts wird verschoben, Rueckgabe nil.
-#   - Neues Journal nicht speicherbar (z. B. leere Notiz): nichts wird verschoben, Rueckgabe nil.
 #   - Erfolg: Rueckgabe ist das neue Journal im Zielticket (Q06); mit Einstellung redirect_after_move=1
 #     ausserdem journal.moved_to_issue_id = ID des Zieltickets. Das Quell-Journal ist danach zerstoert oder
 #     hat keine Notiz mehr (Erfolgskriterium der Konsumenten: remaining.nil? || remaining.notes.blank?).
@@ -86,7 +85,11 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     
     new_journal = move_journal_to_issue(current_journal, target_issue)
 
-    return nil if new_journal.nil?
+    if new_journal.nil?
+      # Das neue Journal wurde nicht gespeichert (Q07): Fehler melden, nicht weiterleiten
+      context[:journal].wrong_new_issue_id = new_issue_id
+      return nil
+    end
 
     # Optionaler Redirect nach erfolgreichem Move
     if redirect_after_move_enabled?
@@ -311,7 +314,15 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     # wenn der Kern das fuer neue Kommentare vorsieht (add_watcher).
     new_journal.notify = false
 
-    return nil unless new_journal.save
+    unless new_journal.save
+      # Z. B. leere Notiz ohne Details: der Kern speichert ein solches Journal nicht (Q07). Nichts wurde
+      # veraendert; nur IDs loggen, kein Kommentartext.
+      Rails.logger.warn(
+        "[MoveComments] Journal ##{source_journal.id} was not moved to issue ##{target_issue.id}: " \
+        "new journal not saved (#{new_journal.errors.full_messages.presence&.join(', ') || 'empty note'})"
+      )
+      return nil
+    end
     
     # Move attachments referenced by the source journal to the target issue
     # and recreate their journal details on the new journal
