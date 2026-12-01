@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Verschiebe-Hooks ohne Controller (F42: Aufruf aus fremdem Code):
@@ -332,7 +333,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
 
     call = MoveCommentsTestRecorder.calls.last
     assert call, 'Der Hook move_comments_after_journal_move wurde nicht aufgerufen'
-    assert_equal %i[new_journal source_journal target_issue], call.keys.sort
+    assert_equal [:new_journal, :source_journal, :target_issue], call.keys.sort
     assert_equal journal.id, call[:source_journal].id
     assert call[:source_journal].destroyed?
     assert_equal @target_issue, call[:target_issue]
@@ -560,7 +561,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     result = move!(journal, ISSUE_TARGET)
     remaining = Journal.find_by(id: journal.id)
     assert(remaining.nil? || remaining.notes.blank?)
-    assert_equal %i[new_journal source_journal target_issue], MoveCommentsTestRecorder.calls.first.keys.sort
+    assert_equal [:new_journal, :source_journal, :target_issue], MoveCommentsTestRecorder.calls.first.keys.sort
     assert_equal @target_issue, MoveCommentsTestRecorder.calls.first[:target_issue]
     assert_equal result, MoveCommentsTestRecorder.calls.first[:new_journal]
     assert_nil journal.wrong_new_issue_id
@@ -680,7 +681,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     notes = "#{MoveCommentsTestSupport::PREFIX} Parameters"
     journal = mc_journal(@source_issue, notes)
     @listener.controller_journals_edit_post(journal: journal,
-                                            params: ActionController::Parameters.new('new_issue_id' => ISSUE_TARGET.to_s))
+                                            params:  ActionController::Parameters.new('new_issue_id' => ISSUE_TARGET.to_s))
     assert_equal 1, mc_moved_journals(@target_issue, notes).size
   end
 

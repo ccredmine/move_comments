@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Verschiebens ueber die Kern-Aktion PUT /journals/:id
@@ -24,6 +25,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_includes body, 'flash error mc-flash'
     assert_includes body, "Wrong target issue ID specified: #{id_html}. The comment will not be moved!"
     return unless journal
+
     assert_includes body, "mc-flash-#{journal.id}"
     assert_includes body, "#journal-#{journal.id}-notes"
   end
@@ -225,7 +227,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
   test 'Q14 F38 Reine Buchstaben und Mischformen wie 2abc sind ungueltig' do
     journal = mc_journal(@source, "#{P} Formate")
-    ['abc', '2abc'].each do |bad|
+    %w[abc 2abc].each do |bad|
       assert_no_difference 'Journal.count' do
         update(journal, "#{P} Formate", new_issue_id: bad)
       end

@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests Registrierung, Vorgabewerte, Hook-Vertrag und Lokalisierung
@@ -6,12 +7,12 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
   PLUGIN_ROOT = File.expand_path('../..', __dir__)
 
   DEFAULTS = {
-    'show_user_tickets' => '0',
-    'enable_ticket_search' => '0',
-    'show_owned_tickets' => '0',
+    'show_user_tickets'      => '0',
+    'enable_ticket_search'   => '0',
+    'show_owned_tickets'     => '0',
     'show_commented_tickets' => '1',
-    'show_project_info' => '0',
-    'redirect_after_move' => '0'
+    'show_project_info'      => '0',
+    'redirect_after_move'    => '0'
   }.freeze
 
   test 'F01 Plugin ist als redmine_move_comments registriert (Name, Version, Autor, URL, Beschreibung)' do
@@ -33,7 +34,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
   test 'F04 Vorgabewerte der Einstellungen stehen in init.rb (alle als Zeichenketten)' do
     plugin = Redmine::Plugin.find(:redmine_move_comments)
     assert_equal DEFAULTS, plugin.settings[:default]
-    assert plugin.settings[:default].values.all? { |v| %w[0 1].include?(v) }
+    assert(plugin.settings[:default].values.all? { |v| %w[0 1].include?(v) })
   end
 
   test 'F04 Ohne gespeicherte Einstellungen wirken die Vorgabewerte' do
@@ -86,7 +87,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
   end
 
   test 'Q21 es und fr liefern eigene Texte statt Englisch (kein Rueckfall mehr)' do
-    %i[es fr].each do |lang|
+    [:es, :fr].each do |lang|
       %w[label_cross_project_warning button_confirm_move text_click_to_select_ticket label_move_comments_settings].each do |key|
         assert_not_equal ::I18n.t(key, locale: :en), ::I18n.t(key, locale: lang), "#{lang}.#{key}"
       end

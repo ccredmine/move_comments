@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Formular-Hooks im Bearbeiten-Formular eines Kommentars
@@ -87,7 +88,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     labels = JSON.parse(block['data-mc-labels'])
     assert_equal %w[cancel ok warning_text warning_title], labels.keys.sort
     assert_equal 'Different project', labels['warning_title']
-    assert_includes labels['warning_text'], '%{target_project}'
+    assert_includes labels['warning_text'], '%<target_project>s'
   end
 
   test 'Q12 Die Beschriftungen des Warndialogs folgen der Sprache des Bearbeiters' do

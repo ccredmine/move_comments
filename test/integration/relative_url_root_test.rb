@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Q09: Redmine unter einem Unterpfad (relative_url_root, hier SCRIPT_NAME=/redmine). Adressen der Such-Endpunkte im

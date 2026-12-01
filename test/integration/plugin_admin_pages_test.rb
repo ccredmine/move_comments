@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests der Administrationsseiten: Plugin-Liste (F01), Einstellungsseite (F02)
@@ -32,8 +33,8 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
 
     assert_select 'fieldset legend', text: 'Move Comments Settings'
     boxes = css_select('fieldset input[type=checkbox][name^="settings["]')
-    assert_equal ORDER.map { |k| "settings[#{k}]" }, boxes.map { |b| b['name'] }
-    assert_equal ['1'] * 6, boxes.map { |b| b['value'] }
+    assert_equal(ORDER.map { |k| "settings[#{k}]" }, boxes.map { |b| b['name'] })
+    assert_equal(['1'] * 6, boxes.map { |b| b['value'] })
 
     checked = boxes.select { |b| b['checked'] }.map { |b| b['name'] }
     assert_equal %w[settings[show_user_tickets] settings[show_commented_tickets] settings[show_project_info]].sort, checked.sort

@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Q12: Stil und Skript des Plugins liegen unter assets/ und werden ueber MoveCommentsViewHooks

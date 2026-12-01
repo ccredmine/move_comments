@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Q19: Die Partials liegen nur unter app/views/journals/. Die frueheren Kopien direkt unter app/views/

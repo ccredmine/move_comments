@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 class MoveCommentsSearchController < ApplicationController
   before_action :require_login
 
@@ -34,11 +35,10 @@ class MoveCommentsSearchController < ApplicationController
     return render json: { error: 'not_found' }, status: :not_found unless issue
 
     render json: {
-      project_id: issue.project_id,
+      project_id:   issue.project_id,
       project_name: issue.project.name,
-      issue_id: issue.id,
-      subject: issue.subject
+      issue_id:     issue.id,
+      subject:      issue.subject
     }
   end
 end
-

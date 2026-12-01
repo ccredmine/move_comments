@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Q10/Q24 (behoben): Die Routen /move_comments_search/* stehen in config/routes.rb des Plugins und sind
@@ -41,7 +42,7 @@ class SearchRoutesTest < MoveCommentsIntegrationTestCase
     get '/move_comments_search/issues', params: { term: '1' }, headers: { 'Accept' => 'application/json' }
     assert_response :success
     assert_equal 'application/json', response.media_type
-    assert_equal [1], ActiveSupport::JSON.decode(response.body).map { |h| h['id'] }
+    assert_equal([1], ActiveSupport::JSON.decode(response.body).map { |h| h['id'] })
 
     get '/move_comments_search/check_issue_project', params: { issue_id: '1' }, headers: { 'Accept' => 'application/json' }
     assert_response :success
@@ -53,6 +54,6 @@ class SearchRoutesTest < MoveCommentsIntegrationTestCase
 
   test 'Q24 Der Controller ist geladen' do
     assert_equal ApplicationController, MoveCommentsSearchController.superclass
-    assert_equal %i[check_issue_project issues], MoveCommentsSearchController.public_instance_methods(false).sort
+    assert_equal [:check_issue_project, :issues], MoveCommentsSearchController.public_instance_methods(false).sort
   end
 end

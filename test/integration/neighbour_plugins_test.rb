@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests mit den Nachbar-Plugins redmine_sendmail und redmine_mail_handler

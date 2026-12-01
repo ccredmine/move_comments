@@ -20,12 +20,12 @@ ActionMailer::Base.perform_deliveries = true
 module MoveCommentsTestSupport
   PREFIX = '[redmine_move_comments]'
   SETTING_DEFAULTS = {
-    'show_user_tickets' => '0',
-    'enable_ticket_search' => '0',
-    'show_owned_tickets' => '0',
+    'show_user_tickets'      => '0',
+    'enable_ticket_search'   => '0',
+    'show_owned_tickets'     => '0',
     'show_commented_tickets' => '1',
-    'show_project_info' => '0',
-    'redirect_after_move' => '0'
+    'show_project_info'      => '0',
+    'redirect_after_move'    => '0'
   }.freeze
 
   def self.included(base)
@@ -72,8 +72,8 @@ module MoveCommentsTestSupport
   # (so entsteht der Anhang beim Kommentieren im Kern).
   def mc_journal_attachment(journal, filename, content = 'synthetischer Inhalt')
     set_tmp_attachments_directory
-    att = Attachment.new(file: mock_file_with_options(original_filename: filename, content_type: 'text/plain',
-                                                      content: content, size: content.bytesize),
+    att = Attachment.new(file:   mock_file_with_options(original_filename: filename, content_type: 'text/plain',
+                                                        content: content, size: content.bytesize),
                          author: User.find(2))
     att.container = journal.journalized
     att.save!

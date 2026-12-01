@@ -1,3 +1,4 @@
+# frozen_string_literal: true
 # Gemfile for Redmine Move Comments Plugin
 
 # This Gemfile is intentionally minimal to avoid conflicts with Redmine 6
@@ -15,5 +16,5 @@ source 'https://rubygems.org'
 
 # If you need plugin-specific gems, add them here with careful version checking
 
-# Note: Redmine core dependencies are managed by the main Redmine application
+# NOTE: Redmine core dependencies are managed by the main Redmine application
 # This Gemfile only includes plugin-specific development and testing gems
