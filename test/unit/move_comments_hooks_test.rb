@@ -20,6 +20,14 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     @listener.controller_journals_edit_post(journal: journal, params: { 'new_issue_id' => target_id.to_s })
   end
 
+  # Aufruf aus einer Anfrage (Kontext mit controller, wie ihn der Kern und journal_navigator liefern):
+  # nur dann gelten die Rechte von User.current (Q01).
+  def move_as!(user, journal, target_id)
+    User.current = user
+    @listener.controller_journals_edit_post(controller: Object.new, request: Object.new, journal: journal,
+                                            params: { 'new_issue_id' => target_id.to_s })
+  end
+
   def capture_log
     io = StringIO.new
     logger = ActiveSupport::Logger.new(io)
@@ -88,10 +96,10 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert journal.destroyed?
   end
 
-  test 'F26 Private Kennzeichnung bleibt erhalten, ohne Rechtepruefung im Zielprojekt (Q01)' do
+  test 'F26 Private Kennzeichnung bleibt erhalten; der Systemaufruf ohne Controller prueft keine Rechte im Zielprojekt' do
     notes = "#{MoveCommentsTestSupport::PREFIX} privat"
     journal = mc_journal(@source_issue, notes, private_notes: true)
-    move!(journal, 4) # Ticket 4 liegt im privaten Projekt 2, ohne dass hier irgendein Recht geprueft wird
+    move!(journal, 4) # Ticket 4 liegt im privaten Projekt 2; ohne Controller im Kontext (Automatik) wird kein Recht geprueft
 
     moved = mc_moved_journals(Issue.find(4), notes)
     assert_equal 1, moved.size
@@ -122,6 +130,110 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     move!(journal, '2abc')
     assert_equal 1, mc_moved_journals(@target_issue, notes).size
     assert_nil journal.wrong_new_issue_id
+  end
+
+  # ---- Q01: Rechtepruefung im Zielticket (nur bei Aufruf aus einer Anfrage) --------------------
+
+  test 'Q01 Zielticket unsichtbar fuer den Benutzer: wie unbekanntes Ziel, nichts wird verschoben, kein Folge-Hook' do
+    dlopper = User.find(3)
+    hidden = Issue.find(4) # Projekt 2, privat
+    assert_not hidden.visible?(dlopper)
+    notes = "#{MoveCommentsTestSupport::PREFIX} unsichtbares Ziel"
+    journal = mc_journal(@source_issue, notes, user: dlopper)
+
+    assert_no_difference 'Journal.count' do
+      move_as!(dlopper, journal, hidden.id)
+    end
+    assert_equal hidden.id.to_s, journal.wrong_new_issue_id
+    assert_equal @source_issue.id, Journal.find(journal.id).journalized_id
+    assert_empty mc_moved_journals(hidden, notes)
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'Q01 Keine Auskunft ueber die Existenz: unsichtbares und unbekanntes Ziel liefern dasselbe Ergebnis' do
+    dlopper = User.find(3)
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Orakel", user: dlopper)
+    move_as!(dlopper, journal, 4)
+    hidden_result = journal.wrong_new_issue_id
+    move_as!(dlopper, journal, 99_999_999)
+    assert_equal '4', hidden_result
+    assert_equal '99999999', journal.wrong_new_issue_id
+  end
+
+  test 'Q01 Sichtbar, aber ohne Recht add_issue_notes im Zielprojekt: nichts wird verschoben' do
+    Role.find(2).remove_permission!(:add_issue_notes)
+    dlopper = User.find(3)
+    assert @target_issue.visible?(dlopper)
+    assert_not @target_issue.notes_addable?(dlopper)
+    notes = "#{MoveCommentsTestSupport::PREFIX} kein add_issue_notes"
+    journal = mc_journal(@source_issue, notes, user: dlopper)
+
+    assert_no_difference 'Journal.count' do
+      move_as!(dlopper, journal, ISSUE_TARGET)
+    end
+    assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id
+    assert_empty mc_moved_journals(@target_issue, notes)
+  end
+
+  test 'Q01 Private Notiz braucht set_notes_private im Zielprojekt' do
+    dlopper = User.find(3)
+    Role.find(2).add_permission!(:add_issue_notes)
+    Role.find(2).remove_permission!(:set_notes_private)
+    assert @target_issue.notes_addable?(dlopper)
+    assert_not dlopper.allowed_to?(:set_notes_private, @target_issue.project)
+    notes = "#{MoveCommentsTestSupport::PREFIX} privat ohne Recht"
+    journal = mc_journal(@source_issue, notes, user: dlopper, private_notes: true)
+
+    assert_no_difference 'Journal.count' do
+      move_as!(dlopper, journal, ISSUE_TARGET)
+    end
+    assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id
+
+    Role.find(2).add_permission!(:set_notes_private)
+    journal.wrong_new_issue_id = nil
+    move_as!(dlopper, journal, ISSUE_TARGET)
+    assert_nil journal.wrong_new_issue_id
+    moved = mc_moved_journals(@target_issue, notes)
+    assert_equal 1, moved.size
+    assert moved.first.private_notes
+  end
+
+  test 'Q01 Mit sichtbarem Ziel und Recht add_issue_notes wird verschoben (auch ueber Projektgrenzen)' do
+    jsmith = User.find(2)
+    Role.find(1).add_permission!(:add_issue_notes)
+    target = Issue.find(4) # Projekt 2
+    Member.find_or_create_by!(project_id: target.project_id, user_id: jsmith.id) { |m| m.role_ids = [1] }
+    target = Issue.find(4)
+    assert target.visible?(jsmith)
+    assert target.notes_addable?(jsmith)
+    notes = "#{MoveCommentsTestSupport::PREFIX} erlaubter Projektwechsel"
+    journal = mc_journal(@source_issue, notes, user: jsmith)
+
+    move_as!(jsmith, journal, target.id)
+
+    assert_nil journal.wrong_new_issue_id
+    assert_equal 1, mc_moved_journals(target, notes).size
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'Q01 Systemaufruf ohne Controller und ohne Benutzerkontext (mail_handler-Automatik) wird nicht blockiert' do
+    hidden = Issue.find(4)
+    User.current = User.anonymous
+    notes = "#{MoveCommentsTestSupport::PREFIX} Automatik"
+    journal = mc_journal(@source_issue, notes, user: User.find(3), private_notes: true)
+
+    move!(journal, hidden.id)
+
+    assert_nil journal.wrong_new_issue_id
+    assert_equal 1, mc_moved_journals(hidden, notes).size
+  end
+
+  test 'Q01 Auch ein Kontext nur mit request (ohne controller) prueft die Rechte' do
+    dlopper = User.find(3)
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} nur request", user: dlopper)
+    User.current = dlopper
+    @listener.controller_journals_edit_post(request: Object.new, journal: journal, params: { 'new_issue_id' => '4' })
+    assert_equal '4', journal.wrong_new_issue_id
   end
 
   # ---- F28: Anhaenge ---------------------------------------------------------------------
@@ -221,7 +333,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_not_equal old_id, mc_moved_journals(@source_issue, notes).first.id
   end
 
-  test 'F34 Geschlossenes Zielticket und Ticket in privatem Projekt werden ohne Pruefung akzeptiert' do
+  test 'F34 Systemaufruf ohne Controller: geschlossenes Zielticket und Ticket in privatem Projekt werden ohne Pruefung akzeptiert' do
     closed = Issue.find(8)
     assert closed.closed?
     notes = "#{MoveCommentsTestSupport::PREFIX} geschlossen"
@@ -410,7 +522,6 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
   test 'F37 Mit redirect_after_move=0 (Vorgabe) gibt es keine Weiterleitung und keine Ausgabe' do
     journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} ohne Weiterleitung")
     move!(journal, ISSUE_TARGET)
-    assert_nil journal.respond_to?(:moved_to_issue_id) ? journal.moved_to_issue_id : nil
     assert_nil @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
   end
 
@@ -418,7 +529,6 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     mc_settings('redirect_after_move' => '1')
     journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} nichts")
     move!(journal, '99999999')
-    assert_nil journal.respond_to?(:moved_to_issue_id) ? journal.moved_to_issue_id : nil
     out = @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
     assert_no_match(/window\.location/, out.to_s)
   end

@@ -73,7 +73,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
   # ---- F33 / F34 / Q01 -------------------------------------------------------------------
 
-  test 'F33 Q01 Altverhalten: Das Zielticket wird nicht geprueft, Verschieben in ein unsichtbares Projekt gelingt' do
+  test 'F33 Q01 Das Zielticket wird geprueft: Verschieben in ein unsichtbares Projekt wird abgelehnt (Alert, nichts verschoben)' do
     dlopper = User.find(3)
     private_issue = Issue.find(4) # Projekt 2, privat, dlopper ist dort kein Mitglied
     assert_not private_issue.visible?(dlopper)
@@ -82,11 +82,31 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     journal = mc_journal(@source, "#{P} in fremdes Projekt", user: dlopper)
     @request.session[:user_id] = dlopper.id
 
-    update(journal, "#{P} in fremdes Projekt neu", new_issue_id: private_issue.id)
+    assert_no_difference 'Journal.count' do
+      update(journal, "#{P} in fremdes Projekt neu", new_issue_id: private_issue.id)
+    end
 
     assert_response :success
-    assert_nil Journal.find_by(id: journal.id)
-    assert_equal 1, mc_moved_journals(private_issue, "#{P} in fremdes Projekt neu").size
+    # Die Bearbeitung des Kerns bleibt gespeichert, der Kommentar bleibt im Quellticket
+    assert_equal "#{P} in fremdes Projekt neu", Journal.find(journal.id).notes
+    assert_equal @source.id, Journal.find(journal.id).journalized_id
+    assert_empty mc_moved_journals(private_issue, "#{P} in fremdes Projekt neu")
+    # dieselbe Meldung wie bei einer unbekannten ID (kein Hinweis, ob das Ticket existiert)
+    assert_includes response.body, "alert('Wrong target issue ID specified: #{private_issue.id}."
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'F33 Q01 Sichtbares Ziel ohne add_issue_notes: abgelehnt wie ein unbekanntes Ziel' do
+    Role.find(2).remove_permission!(:add_issue_notes)
+    dlopper = User.find(3)
+    assert @target.visible?(dlopper)
+    journal = mc_journal(@source, "#{P} ohne Notizrecht", user: dlopper)
+    @request.session[:user_id] = dlopper.id
+
+    assert_no_difference 'Journal.count' do
+      update(journal, "#{P} ohne Notizrecht", new_issue_id: @target.id)
+    end
+    assert_includes response.body, "alert('Wrong target issue ID specified: #{@target.id}."
   end
 
   test 'F33 Das Quellticket wird vom Kern geprueft: ohne Recht 403, nichts wird verschoben' do

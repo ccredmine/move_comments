@@ -53,7 +53,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     return unless new_issue_id.present?
     
     current_journal = context[:journal]
-    target_issue = find_target_issue(new_issue_id)
+    target_issue = find_target_issue(new_issue_id, acting_user(context), current_journal)
     
     if target_issue.nil?
       # Store the invalid ID for error display
@@ -160,12 +160,39 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     end
   end
   
+  # Der handelnde Benutzer, dessen Rechte beim Verschieben gelten (Q01).
+  # Nur wenn der Hook aus einer Anfrage heraus gerufen wird (Kontext enthaelt controller oder request,
+  # z. B. PUT /journals/:id, journal_navigator, mail_handler-Verteiler), wird User.current geprueft.
+  # Die mail_handler-Automatik ruft den Hook ohne Controller und ohne Benutzerkontext: sie ist ein
+  # Systemaufruf und wird nicht blockiert (Rueckgabe nil = keine Pruefung).
+  #
+  # @param context [Hash] Hook-Kontext
+  # @return [User, nil]
+  def acting_user(context)
+    return nil unless context[:controller] || context[:request]
+
+    User.current
+  end
+
   # Finds the target issue by ID with error handling
+  #
+  # Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss fuer ihn sichtbar sein, er muss dort
+  # Kommentare hinzufuegen duerfen (Recht add_issue_notes im Zielprojekt) und bei privater Notiz auch
+  # set_notes_private. Jeder Verstoss ergibt nil, wie bei einem unbekannten Ticket (kein Hinweis darauf,
+  # ob das Ticket existiert).
   # 
   # @param issue_id [String, Integer] The ID of the target issue
-  # @return [Issue, nil] The found issue or nil if not found/invalid
-  def find_target_issue(issue_id)
-    Issue.find(issue_id)
+  # @param user [User, nil] der handelnde Benutzer oder nil (Systemaufruf ohne Rechtepruefung)
+  # @param journal [Journal, nil] das zu verschiebende Journal (fuer die private Kennzeichnung)
+  # @return [Issue, nil] The found issue or nil if not found/invalid/not allowed
+  def find_target_issue(issue_id, user = nil, journal = nil)
+    return Issue.find(issue_id) unless user
+
+    issue = Issue.visible(user).find_by(id: issue_id)
+    return nil unless issue && issue.notes_addable?(user)
+    return nil if journal&.private_notes? && !user.allowed_to?(:set_notes_private, issue.project)
+
+    issue
   rescue ActiveRecord::RecordNotFound, ArgumentError
     nil
   end
