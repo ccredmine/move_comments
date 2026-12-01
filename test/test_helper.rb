@@ -72,6 +72,10 @@ module MoveCommentsTestSupport
     journal.created_on = created_on if created_on
     journal.save!
     ActionMailer::Base.deliveries.clear
+    # Mit redmine_comment_pdftopng liest ein after_commit am Journal `details` und laesst die (leere) Liste am
+    # Objekt geladen. Details, die der Test danach in der Datenbank anlegt, kennt das Objekt dann nicht, und
+    # der Hook (liest source_journal.details) haengt nichts um. Darum die Assoziation hier verwerfen.
+    journal.details.reset
     journal
   end
 
@@ -85,6 +89,7 @@ module MoveCommentsTestSupport
     att.container = journal.journalized
     att.save!
     detail = JournalDetail.create!(journal: journal, property: 'attachment', prop_key: att.id.to_s, value: filename)
+    journal.details.reset # das Objekt soll das neue Detail kennen, auch wenn `details` schon geladen war
     [att, detail]
   end
 
