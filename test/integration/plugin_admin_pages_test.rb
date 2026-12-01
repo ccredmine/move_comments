@@ -8,6 +8,7 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
   SETTINGS_PATH = '/settings/plugin/redmine_move_comments'
   ORDER = %w[show_user_tickets enable_ticket_search redirect_after_move
              show_owned_tickets show_commented_tickets show_project_info suppress_move_notifications
+             require_private_note_permission_on_move
              subticket_move_enabled].freeze
 
   test 'F01 Administration > Plugins zeigt Name, Beschreibung, Version, Autor, URL und Konfigurieren-Link' do
@@ -27,7 +28,7 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     assert_select row, 'a[href=?]', SETTINGS_PATH
   end
 
-  test 'F02 Einstellungsseite: Feldsatz mit acht Checkboxen in fester Reihenfolge samt Infotext' do
+  test 'F02 Einstellungsseite: Feldsatz mit neun Checkboxen in fester Reihenfolge samt Infotext' do
     log_user('admin', 'admin')
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '1')
     get SETTINGS_PATH
@@ -38,7 +39,7 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     assert_select 'div.box.tabular.settings'
     boxes = css_select('div.box.tabular.settings input[type=checkbox][name^="settings["]')
     assert_equal(ORDER.map { |k| "settings[#{k}]" }, boxes.map { |b| b['name'] })
-    assert_equal(['1'] * 8, boxes.map { |b| b['value'] })
+    assert_equal(['1'] * 9, boxes.map { |b| b['value'] })
 
     checked = boxes.select { |b| b['checked'] }.map { |b| b['name'] }
     # K3: subticket_move_enabled ist hier nicht gesetzt; angezeigt wird der Rueckfall (journal_navigator, sonst aus)
@@ -50,10 +51,11 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     labels = css_select('div.box.tabular.settings p label')
     assert_equal ['Show user tickets', 'Enable ticket search', 'Redirect after move', 'Show owned tickets',
                   'Show commented tickets', 'Show project information', 'Suppress notifications when moving',
+                  'Private note needs permission in target project',
                   'Enable moving by drag and drop to sub-tickets'], labels.map(&:text)
     # Design-Standard F1: jedes label gehoert per for/id zu seinem Feld
     assert_equal(boxes.map { |b| b['id'] }, labels.map { |l| l['for'] })
-    assert_equal 8, css_select('div.box.tabular.settings p em.info').size
+    assert_equal 9, css_select('div.box.tabular.settings p em.info').size
     assert_empty css_select('div.box.tabular.settings [style]'), 'Design-Standard X1: keine Inline-Styles'
   end
 

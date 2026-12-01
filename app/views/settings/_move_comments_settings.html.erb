@@ -2,7 +2,7 @@
 <%# Reihenfolge und Feldnamen sind Vertrag mit den Tests und den gespeicherten Einstellungen. %>
 <%# Locale-Schluessel: label_mc_<name> und text_mc_<name>_info %>
 <% %w[show_user_tickets enable_ticket_search redirect_after_move show_owned_tickets show_commented_tickets
-      show_project_info suppress_move_notifications].each do |name| %>
+      show_project_info suppress_move_notifications require_private_note_permission_on_move].each do |name| %>
   <p>
     <%= label_tag "settings_#{name}", l("label_mc_#{name}") %>
     <%= check_box_tag "settings[#{name}]", '1', @settings[name] == '1', :id => "settings_#{name}" %>

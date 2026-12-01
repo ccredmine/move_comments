@@ -14,7 +14,8 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     'show_commented_tickets' => '1',
     'show_project_info'      => '0',
     'redirect_after_move'    => '0',
-    'suppress_move_notifications' => '0'
+    'suppress_move_notifications' => '0',
+    'require_private_note_permission_on_move' => '0'
   }.freeze
 
   test 'F01 Plugin ist als redmine_move_comments registriert (Name, Version, Autor, URL, Beschreibung)' do
@@ -62,12 +63,12 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
 
   # F44(b) (Wurzel-Partials als Dubletten) ist mit Q19 entfallen: siehe test/unit/view_files_test.rb
 
-  test 'Q21 F45 Lokalisierung: alle vier Sprachen haben dieselben 49 Schluessel (Paritaet), keine Luecken mehr' do
+  test 'Q21 F45 Lokalisierung: alle vier Sprachen haben dieselben 51 Schluessel (Paritaet), keine Luecken mehr' do
     keys = lambda do |lang|
       data = YAML.load_file(File.join(PLUGIN_ROOT, 'config/locales', "#{lang}.yml"))
       data[lang].keys.sort
     end
-    assert_equal 49, keys.call('de').size
+    assert_equal 51, keys.call('de').size
     %w[en es fr].each { |lang| assert_equal keys.call('de'), keys.call(lang), "Schluessel in #{lang}" }
     # Auch alle weiteren mitgelieferten Sprachdateien (falls spaeter hinzugefuegt) muessen vollstaendig sein
     Dir[File.join(PLUGIN_ROOT, 'config/locales/*.yml')].each do |f|

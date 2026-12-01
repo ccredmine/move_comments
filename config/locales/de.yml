@@ -17,6 +17,8 @@ de:
   text_mc_show_project_info_info: "Zeigt den Projektnamen bei jedem Ticket an"
   label_mc_suppress_move_notifications: "Beim Verschieben benachrichtigen unterdrücken"
   text_mc_suppress_move_notifications_info: "Wenn eingeschaltet, löst das Verschieben keine Benachrichtigungsmail aus (sonst werden Beobachter, Zugewiesene und Erwähnte des Zieltickets wie bei einem neuen Kommentar benachrichtigt); betrifft alle Benutzer, die Kommentare verschieben."
+  label_mc_require_private_note_permission_on_move: "Private Notiz nur mit Recht im Zielprojekt verschieben"
+  text_mc_require_private_note_permission_on_move_info: "Wenn eingeschaltet, darf ein Benutzer eine private Notiz nur in ein Ticket verschieben, wenn er im Zielprojekt das Recht „Notizen als privat markieren“ hat (sonst genügt das Recht zum Kommentieren); betrifft alle Benutzer, die private Kommentare verschieben."
   label_mc_subticket_move_enabled: "Ziehen in Untertickets aktivieren"
   text_mc_subticket_move_enabled_info: "Bei Tickets mit Untertickets lassen sich Kommentare per Drag & Drop (oder Auswahlliste) in ein Unterticket verschieben. Ist die Einstellung nie gespeichert worden, gilt der Wert aus dem Plugin journal_navigator."
   label_mc_your_tickets_with_comments: "Ihre Tickets"

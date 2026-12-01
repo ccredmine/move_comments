@@ -200,7 +200,41 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_empty mc_moved_journals(@target_issue, notes)
   end
 
-  test 'Q01 Private Notiz braucht set_notes_private im Zielprojekt' do
+  # Vorgabe = Altstand (c250e21): eine private Notiz darf in jedes Ziel, in dem der Benutzer kommentieren darf.
+  test 'Q01 Vorgabe (Altstand): Private Notiz wird ohne set_notes_private im Zielprojekt verschoben und bleibt privat' do
+    dlopper = User.find(3)
+    Role.find(2).add_permission!(:add_issue_notes)
+    Role.find(2).remove_permission!(:set_notes_private)
+    assert @target_issue.notes_addable?(dlopper)
+    assert_not dlopper.allowed_to?(:set_notes_private, @target_issue.project)
+    notes = "#{MoveCommentsTestSupport::PREFIX} privat ohne Recht"
+    journal = mc_journal(@source_issue, notes, user: dlopper, private_notes: true)
+
+    move_as!(dlopper, journal, ISSUE_TARGET)
+
+    assert_nil journal.wrong_new_issue_id
+    moved = mc_moved_journals(@target_issue, notes)
+    assert_equal 1, moved.size
+    assert moved.first.private_notes, 'die verschobene Notiz bleibt privat'
+  end
+
+  test 'N1 Q01 Bestandsinstallation ohne Schluessel require_private_note_permission_on_move: Altstand (kein set_notes_private noetig)' do
+    Setting.plugin_redmine_move_comments = { 'show_user_tickets' => '1' }
+    Setting.clear_cache
+    dlopper = User.find(3)
+    Role.find(2).add_permission!(:add_issue_notes)
+    Role.find(2).remove_permission!(:set_notes_private)
+    notes = "#{MoveCommentsTestSupport::PREFIX} privat Bestand"
+    journal = mc_journal(@source_issue, notes, user: dlopper, private_notes: true)
+
+    move_as!(dlopper, journal, ISSUE_TARGET)
+
+    assert_nil journal.wrong_new_issue_id
+    assert mc_moved_journals(@target_issue, notes).first.private_notes
+  end
+
+  test 'Q01 Mit require_private_note_permission_on_move=1 braucht eine private Notiz set_notes_private im Zielprojekt' do
+    mc_settings('require_private_note_permission_on_move' => '1')
     dlopper = User.find(3)
     Role.find(2).add_permission!(:add_issue_notes)
     Role.find(2).remove_permission!(:set_notes_private)
@@ -222,6 +256,21 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     moved = mc_moved_journals(@target_issue, notes)
     assert_equal 1, moved.size
     assert moved.first.private_notes
+  end
+
+  test 'Q01 Teil a bleibt mit und ohne Einstellung: ohne add_issue_notes im Ziel wird auch eine private Notiz nicht verschoben' do
+    dlopper = User.find(3)
+    Role.find(2).remove_permission!(:add_issue_notes)
+    dlopper = User.find(3)
+    assert_not @target_issue.notes_addable?(dlopper)
+    %w[0 1].each do |value|
+      mc_settings('require_private_note_permission_on_move' => value)
+      journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} privat #{value}", user: dlopper, private_notes: true)
+      assert_no_difference 'Journal.count' do
+        move_as!(dlopper, journal, ISSUE_TARGET)
+      end
+      assert_equal ISSUE_TARGET.to_s, journal.wrong_new_issue_id, "Einstellung #{value}"
+    end
   end
 
   test 'Q01 Mit sichtbarem Ziel und Recht add_issue_notes wird verschoben (auch ueber Projektgrenzen)' do

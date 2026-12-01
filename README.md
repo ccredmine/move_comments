@@ -45,7 +45,7 @@ Das Plugin deklariert keine eigene Berechtigung und kein Projektmodul. Es gilt:
 |---|---|
 | Kommentar bearbeiten (Kern: `edit_issue_notes` bzw. `edit_own_issue_notes`) | Das Formular erscheint im Bearbeiten-Dialog des Kommentars; das Verschieben läuft über das Speichern des Kerns. |
 | `add_issue_notes` im Zielprojekt | Erforderlich, damit das Ziel zulässig ist (Q01). |
-| `set_notes_private` im Zielprojekt | Zusätzlich erforderlich, wenn der verschobene Kommentar privat ist. |
+| `set_notes_private` im Zielprojekt | Nur mit der Einstellung `require_private_note_permission_on_move` zusätzlich erforderlich, wenn der verschobene Kommentar privat ist; ohne sie bleibt der Kommentar privat und es genügt das Recht zum Kommentieren. |
 | Sichtbarkeit des Zieltickets (`Issue.visible`) | Erforderlich. Ein unsichtbares Ziel wirkt wie ein unbekanntes (die Existenz fremder Tickets wird nicht verraten). |
 
 Die Prüfung gilt für jede Anfrage eines Benutzers (Bearbeiten-Formular, Ziehen). Systemaufrufe ohne `controller` und `request` im Kontext, etwa die Automatik des mail_handler, werden nicht geprüft. Die Such-Endpunkte verlangen nur die Anmeldung (`require_login`) und liefern ausschließlich sichtbare Tickets. Ziel gleich Quellticket wird immer abgelehnt.
@@ -63,6 +63,7 @@ Administration → Plugins → Redmine Move Comments plugin → Konfigurieren (g
 | `show_project_info` | `0` | Projektnamen bei jedem Ticket der Liste anzeigen |
 | `redirect_after_move` | `0` | Nach erfolgreichem Verschieben ins Zielticket wechseln |
 | `suppress_move_notifications` | `0` | Beim Verschieben keine Benachrichtigungsmail an Beobachter, Zugewiesene und Erwähnte des Zieltickets senden; aus: wie ein neuer Kommentar |
+| `require_private_note_permission_on_move` | `0` | Private Notiz nur verschieben, wenn der Benutzer im Zielprojekt `set_notes_private` hat; aus: wie bisher genügt das Recht zum Kommentieren |
 | `subticket_move_enabled` | kein Standardwert | Ziehen in Untertickets einschalten; Rückfall siehe unten |
 
 `subticket_move_enabled` steht bewusst nicht in den Vorgabewerten. Ist er in move_comments nie gespeichert worden, gilt lesend der Wert gleichen Namens aus `Setting.plugin_redmine_journal_navigator` (nur gelesen, nie dorthin geschrieben); fehlt auch der, oder ist journal_navigator nicht installiert, ist die Funktion aus. Ein einmal gespeicherter eigener Wert (auch `0`) gilt allein. Das Formular zeigt den wirksamen Wert. Zentral gelesen wird er über `RedmineMoveComments::Settings.subticket_move_enabled?`; die übrigen über `RedmineMoveComments::Settings`.

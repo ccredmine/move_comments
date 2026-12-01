@@ -17,6 +17,8 @@ es:
   text_mc_show_project_info_info: "Muestra el nombre del proyecto en cada ticket"
   label_mc_suppress_move_notifications: "Suprimir notificaciones al mover"
   text_mc_suppress_move_notifications_info: "Si se activa, mover un comentario no envía ningún correo de notificación (de lo contrario se notifica a observadores, asignado y usuarios mencionados del ticket de destino como con un comentario nuevo); afecta a todos los que mueven comentarios."
+  label_mc_require_private_note_permission_on_move: "Nota privada solo con permiso en el proyecto de destino"
+  text_mc_require_private_note_permission_on_move_info: "Si se activa, un usuario solo puede mover una nota privada a un ticket de un proyecto en el que tenga el permiso de marcar notas como privadas (de lo contrario basta el permiso de añadir comentarios); afecta a todos los que mueven comentarios privados."
   label_mc_subticket_move_enabled: "Activar el arrastre a subtickets"
   text_mc_subticket_move_enabled_info: "En tickets con subtickets, los comentarios se pueden mover a un subticket arrastrando (o con una lista de selección). Si este ajuste nunca se ha guardado, se aplica el valor del plugin journal_navigator."
   label_mc_your_tickets_with_comments: "Sus tickets"

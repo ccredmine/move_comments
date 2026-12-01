@@ -21,7 +21,8 @@
 # Aufruf des Verschiebens: Redmine::Hook.call_hook(:controller_journals_edit_post, journal: <Journal>,
 #   params: { 'new_issue_id' => '<ID>' }[, controller: ..., request: ...])
 #   - Mit controller oder request im Kontext (Anfrage eines Benutzers) gelten die Rechte von User.current
-#     im Zielticket (sichtbar, add_issue_notes, bei privater Notiz set_notes_private).
+#     im Zielticket (sichtbar, add_issue_notes; bei privater Notiz nur mit der Einstellung
+#     require_private_note_permission_on_move zusaetzlich set_notes_private).
 #   - Ohne beides (Systemaufruf, z. B. mail_handler-Automatik) wird kein Recht geprueft.
 #
 # Ergebnis (am Journal, das uebergeben wurde, und als Rueckgabewert)
@@ -210,7 +211,8 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   #
   # Die ID wird zuerst normalisiert (Q14). Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss
   # fuer ihn sichtbar sein, er muss dort Kommentare hinzufuegen duerfen (Recht add_issue_notes im
-  # Zielprojekt) und bei privater Notiz auch set_notes_private. Jeder Verstoss ergibt nil, wie bei einem
+  # Zielprojekt); bei privater Notiz nur mit der Einstellung require_private_note_permission_on_move auch
+  # set_notes_private (siehe target_allowed?). Jeder Verstoss ergibt nil, wie bei einem
   # unbekannten Ticket (kein Hinweis darauf, ob das Ticket existiert). Dasselbe gilt, wenn das Ziel das
   # Quellticket des Journals ist (auch bei Systemaufrufen).
   #
@@ -235,8 +237,14 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     journal.present? && journal.journalized_type == 'Issue' && journal.journalized_id == issue_id
   end
 
+  # Q01 Teil a (bleibt immer an): der Benutzer darf im Zielticket Kommentare hinzufuegen (notes_addable?; Ticket
+  # sichtbar wird in find_target_issue geprueft). Teil b nur mit der Einstellung
+  # require_private_note_permission_on_move: fuer eine private Notiz zusaetzlich set_notes_private im Zielprojekt.
+  # Vorgabe wie im Altstand (c250e21): eine private Notiz darf in jedes erlaubte Ziel verschoben werden und
+  # bleibt dort privat (private_notes wird in build_moved_journal uebernommen).
   def target_allowed?(issue, user, journal)
     return false unless issue.notes_addable?(user)
+    return true unless RedmineMoveComments::Settings.bool('require_private_note_permission_on_move')
 
     !journal&.private_notes? || user.allowed_to?(:set_notes_private, issue.project)
   end
