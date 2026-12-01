@@ -12,7 +12,9 @@
 #     dem Neuladen des Quell-Journals, unmittelbar vor dem Aufraeumen (destroy bzw. Notiz leeren). Dort muss ein
 #     Plugin Daten umhaengen, die sonst mit dem Quell-Journal verloren gehen (z. B. before_destroy in sendmail).
 #     Ein Fehler im Listener rollt das ganze Verschieben zurueck und wird weitergereicht (alles oder nichts).
-#   - :move_comments_after_journal_move: nach dem Commit (siehe unten).
+#   - :move_comments_after_journal_move: nach dem Commit (siehe unten). Dort haengt der mail_handler seine
+#     Marker-Zeile "kam per E-Mail" um (MailHandlerJournalMail.move, K6a Variante a); das Quell-Journal ist dann
+#     schon aufgeraeumt, die Marker-Zeile hat keine Abhaengigkeit dazu (kein Fremdschluessel).
 #   Die private Methode move_journal_to_issue(source_journal, target_issue) wird von Tests der Nachbar-Plugins
 #   per send aufgerufen; Name und Argumente bleiben.
 #
@@ -311,7 +313,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     move_attachments(source_journal, new_journal, target_issue)
     # Neu laden, damit die entfernten Details nicht mehr zaehlen
     source_journal.reload
-    relink_mail_handler_marker(source_journal, new_journal, target_issue)
     notify_before_cleanup(source_journal, new_journal, target_issue)
     clean_up_source_journal(source_journal)
     touch_target_issue(target_issue)
@@ -369,26 +370,6 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Nur Anhaenge des Quelltickets werden umgehaengt (Q03): ein Detail darf keinen fremden Anhang mitnehmen.
   def attachment_of_source_issue?(attachment, source_journal)
     attachment.container_type == source_journal.journalized_type && attachment.container_id == source_journal.journalized_id
-  end
-
-  # Haengt die Marker-Zeile von redmine_mail_handler ("dieser Kommentar kam per E-Mail", Tabelle
-  # mail_handler_journal_mails) auf das neue Journal und das Zielticket um, BEVOR das Quell-Journal zerstoert
-  # wird. Die Zeile ist nur ueber journal_id verknuepft (kein Fremdschluessel, kein dependent-Callback) und
-  # bliebe sonst als Waise stehen. Der Hook des mail_handler darf die Aktualisierung danach wiederholen;
-  # update_all auf null Zeilen schadet nicht. Ein Fehler hier darf das Verschieben selbst nie abbrechen.
-  def relink_mail_handler_marker(source_journal, new_journal, target_issue)
-    return unless defined?(MailHandlerJournalMail) && MailHandlerJournalMail.table_exists?
-
-    # update_all: Tabelle des Nachbar-Plugins, nur Fremdschluessel werden umgeschrieben, keine Validierung noetig
-    MailHandlerJournalMail
-      .where(journal_id: source_journal.id)
-      .update_all(journal_id: new_journal.id, issue_id: target_issue.id) # rubocop:disable Rails/SkipsModelValidations
-  rescue StandardError => e
-    RedmineMoveComments.log(
-      :warn,
-      "Could not re-point mail_handler_journal_mails row from journal ##{source_journal.id} " \
-      "to journal ##{new_journal.id}: #{RedmineMoveComments.describe_error(e)}"
-    )
   end
 
   # Raeumt das Quell-Journal auf: ohne Details wird es geloescht, sonst nur die Notiz entfernt.
