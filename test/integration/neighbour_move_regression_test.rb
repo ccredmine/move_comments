@@ -4,9 +4,9 @@ require File.expand_path('../test_helper', __dir__)
 
 # P02 Regressionstest: Das Verschieben haelt die Daten der Nachbar-Plugins zusammen, auch nach den
 # Fehlerkorrekturen (Transaktion Q03, notify=false Q02, Rechtepruefung Q01, gleiches Ticket).
-# Seit K5b haengt der neue sendmail seine Zeilen selbst um (Listener auf move_comments_before_source_cleanup);
-# der Umhaengeblock fuer redmine_mail_handler bleibt bis K6a im Plugin. Dieser Test sichert, dass die Wirkung
-# (F30, F31, F35) erhalten bleibt:
+# Seit K5b haengt der neue sendmail seine Zeilen selbst um (Listener auf move_comments_before_source_cleanup),
+# seit K6a der mail_handler (alt wie neu) seine Marker-Zeile (Listener auf move_comments_after_journal_move).
+# Dieser Test sichert, dass die Wirkung (F30, F31, F35) erhalten bleibt:
 #   Versandprotokoll (RedmineSendmailDispatch) und Marker (MailHandlerJournalMail) zeigen nach dem Verschieben
 #   auf Journal, Ticket und Projekt des NEUEN Kommentars. Ohne das jeweilige Nachbar-Plugin: skip.
 class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
@@ -66,6 +66,22 @@ class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
     end
     marker.reload
     assert_equal [new_journal.id, @target.id], [marker.journal_id, marker.issue_id]
+    assert_nil Journal.find_by(id: journal.id)
+  end
+
+  test 'P02 K6a Die Marker-Zeile des mail_handler wandert auch ohne sendmail auf Journal und Ticket des neuen Kommentars' do
+    skip 'redmine_mail_handler nicht installiert' unless defined?(MailHandlerJournalMail) && MailHandlerJournalMail.table_exists?
+    notes = "#{P} nur Marker"
+    journal = mc_journal(@source, notes)
+    marker = add_marker(journal)
+    other = add_marker(mc_journal(@source, "#{P} anderer Marker"))
+
+    move!(journal)
+
+    new_journal = mc_moved_journals(@target, notes).first
+    assert_equal [new_journal.id, @target.id], [marker.reload.journal_id, marker.issue_id]
+    assert_equal @source.id, other.reload.issue_id
+    assert_equal 1, MailHandlerJournalMail.where(journal_id: new_journal.id).count
     assert_nil Journal.find_by(id: journal.id)
   end
 

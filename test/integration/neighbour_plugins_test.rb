@@ -134,7 +134,7 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     assert_equal 0, MailHandlerJournalMail.where(journal_id: journal.id).count
   end
 
-  test 'F31 Ein Fehler beim Umhaengen wird nur als Warnung protokolliert, das Verschieben laeuft weiter' do
+  test 'F31 Ein Fehler beim Umhaengen der Markerzeile im Listener des mail_handler bricht das Verschieben nicht ab (K6a)' do
     need_mail_handler!
     notes = "#{P} Fehler beim Umhaengen"
     journal = mc_journal(@source, notes)
@@ -149,8 +149,9 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     new_journal = mc_moved_journals(@target, notes).first
     assert new_journal, 'Das Verschieben muss trotz des Fehlers weiterlaufen'
     assert_nil Journal.find_by(id: old_id)
-    assert_includes log, "[redmine_move_comments] Could not re-point mail_handler_journal_mails row from journal ##{old_id} " \
-                         "to journal ##{new_journal.id}: StandardError: simulierter Fehler"
+    # Das Umhaengen macht seit K6a der mail_handler selbst (Hook move_comments_after_journal_move); sein Listener
+    # faengt den Fehler ab und protokolliert ihn.
+    assert_includes log, '[MailHandler] Konnte Kommentar-Verschiebung nicht protokollieren: simulierter Fehler'
   end
 
   # ---- F32: Folge-Hook mit mail_handler -------------------------------------------------------
