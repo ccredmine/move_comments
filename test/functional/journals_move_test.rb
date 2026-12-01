@@ -16,6 +16,18 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     @target = Issue.find(2)
   end
 
+  # Q27: Die Meldung zur ungueltigen Ziel-ID ist ein Redmine-Hinweis (div.flash.error), kein Browser-Alert.
+  # `id_html` ist die ID so, wie sie HTML-escaped im Text steht.
+  def assert_wrong_target_flash(id_html, journal = nil)
+    body = response.body
+    assert_not_includes body, 'alert(', 'kein Browser-Alert mehr'
+    assert_includes body, 'flash error mc-flash'
+    assert_includes body, "Wrong target issue ID specified: #{id_html}. The comment will not be moved!"
+    return unless journal
+    assert_includes body, "mc-flash-#{journal.id}"
+    assert_includes body, "#journal-#{journal.id}-notes"
+  end
+
   def update(journal, notes, new_issue_id: nil, format: nil, xhr: true, extra: {})
     params = { id: journal.id, journal: { notes: notes } }.merge(extra)
     params[:new_issue_id] = new_issue_id unless new_issue_id.nil?
@@ -41,6 +53,8 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_equal 2, moved.first.user_id
     # Der Kern entfernt die Zeile aus der Quellticket-Seite, es gibt keine Erfolgsmeldung
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
+    # Q27: der Kommentar ist weg, der Hinweis weicht auf den Verlauf (#history) aus
+    assert_includes response.body, "$('#history')"
     assert_empty flash.to_h
     assert_not_includes response.body, 'alert('
   end
@@ -103,7 +117,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_equal @source.id, Journal.find(journal.id).journalized_id
     assert_empty mc_moved_journals(private_issue, "#{P} in fremdes Projekt neu")
     # dieselbe Meldung wie bei einer unbekannten ID (kein Hinweis, ob das Ticket existiert)
-    assert_includes response.body, "alert('Wrong target issue ID specified: #{private_issue.id}."
+    assert_wrong_target_flash("#{private_issue.id}")
     assert_empty MoveCommentsTestRecorder.calls
   end
 
@@ -117,7 +131,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_no_difference 'Journal.count' do
       update(journal, "#{P} ohne Notizrecht", new_issue_id: @target.id)
     end
-    assert_includes response.body, "alert('Wrong target issue ID specified: #{@target.id}."
+    assert_wrong_target_flash("#{@target.id}")
   end
 
   test 'F33 Das Quellticket wird vom Kern geprueft: ohne Recht 403, nichts wird verschoben' do
@@ -148,7 +162,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
       update(journal, "#{P} Selbstverschiebung neu", new_issue_id: @source.id)
     end
     assert_response :success
-    assert_includes response.body, "alert('Wrong target issue ID specified: #{@source.id}."
+    assert_wrong_target_flash("#{@source.id}")
     moved = mc_moved_journals(@source, "#{P} Selbstverschiebung neu")
     assert_equal [journal.id], moved.map(&:id)
     assert_empty MoveCommentsTestRecorder.calls
@@ -188,15 +202,27 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     end
     assert_response :success
     assert_equal "#{P} falsche ID bearbeitet", Journal.find(journal.id).notes
-    assert_includes response.body,
-                    "alert('Wrong target issue ID specified: 99999999. The comment will not be moved!');"
+    assert_wrong_target_flash('99999999', journal)
     assert_empty MoveCommentsTestRecorder.calls
   end
 
-  test 'F38 Die ID wird HTML-escaped in das Alert eingesetzt (Anfuehrungszeichen als Entities)' do
+  test 'F38 Die ID wird HTML-escaped in den Hinweis eingesetzt (Anfuehrungszeichen als Entities)' do
     journal = mc_journal(@source, "#{P} Escape")
     update(journal, "#{P} Escape", new_issue_id: %(a'b"c))
     assert_includes response.body, 'a&#39;b&quot;c'
+    assert_not_includes response.body, %(a'b"c)
+  end
+
+  test 'Q27 F38 Der Hinweis ist ein flash error im Kommentar, HTML in der ID wird nicht ausgefuehrt, Erfolg bleibt window.location' do
+    journal = mc_journal(@source, "#{P} Flash")
+    bad = '<img src=x onerror=alert(1)>'
+    update(journal, "#{P} Flash", new_issue_id: bad)
+    assert_response :success
+    assert_wrong_target_flash(CGI.escapeHTML(bad), journal)
+    assert_not_includes response.body, '<img src=x'
+    assert_includes response.body, "$('#mc-flash-#{journal.id}').remove();"
+    assert_includes response.body, 'showAndScrollTo'
+    assert_not_includes response.body, 'window.location'
   end
 
   test 'Q14 F38 Reine Buchstaben und Mischformen wie 2abc sind ungueltig' do
@@ -205,7 +231,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
       assert_no_difference 'Journal.count' do
         update(journal, "#{P} Formate", new_issue_id: bad)
       end
-      assert_includes response.body, "alert('Wrong target issue ID specified: #{CGI.escapeHTML(bad)}."
+      assert_wrong_target_flash("#{CGI.escapeHTML(bad)}")
     end
   end
 
@@ -227,7 +253,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     end
     assert_response :success
     assert_equal '', Journal.find(journal.id).notes.to_s
-    assert_includes response.body, "alert('Wrong target issue ID specified: #{@target.id}."
+    assert_wrong_target_flash("#{@target.id}")
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
     assert_empty MoveCommentsTestRecorder.calls
   end

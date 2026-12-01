@@ -554,18 +554,42 @@ t('F37 redirect_after_move=0 (Vorgabe): Der Browser bleibt auf dem Quellticket',
   assert.equal(new URL(page.url()).pathname, `/issues/${f.source}`);
 });
 
-t('F38 Ungueltige Ziel-ID: Alert mit der ID, Bearbeitung bleibt gespeichert, nichts wird verschoben', async (page, e) => {
+t('F38 Q27 Ungueltige Ziel-ID: Hinweis (flash error) im Kommentar statt Alert, Bearbeitung bleibt gespeichert, nichts wird verschoben', async (page, e) => {
   const f = await e.fixture('F38');
   await openEditForm(page, e, f.source, f.journal);
   const edited = `${f.notes} nur bearbeitet`;
   await page.fill(`#journal_${f.journal}_notes`, edited);
   await page.fill(`#new_issue_id_${f.journal}`, '99999999');
   await saveButton(page, f.journal).click();
-  await until(() => page.dialogs.length === 1, 'Alert');
-  assert.match(page.dialogs[0], /99999999/);
-  assert.match(page.dialogs[0], /Wrong target issue ID specified|Falsche Ziel/);
+  const flash = page.locator(`#journal-${f.journal}-notes #mc-flash-${f.journal}`);
+  await until(() => flash.isVisible(), 'Hinweis im Kommentar');
+  assert.equal(page.dialogs.length, 0, 'kein Browser-Alert mehr');
+  const text = await flash.innerText();
+  assert.match(text, /99999999/);
+  assert.match(text, /Wrong target issue ID specified|Falsche Ziel/);
+  assert.match(await flash.getAttribute('class'), /flash.*error/);
+  assert.equal(await flash.getAttribute('role'), 'alert');
   const source = await e.journals(f.source);
   assert.ok(source.some((j) => j.notes === edited), 'Bearbeitung bleibt am Quell-Kommentar');
+  // ein zweiter Fehlversuch ersetzt den Hinweis, er stapelt sich nicht
+  await openAnotherEditForm(page, f.journal);
+  await page.fill(`#new_issue_id_${f.journal}`, '99999998');
+  await saveButton(page, f.journal).click();
+  await until(async () => /99999998/.test(await page.locator(`#mc-flash-${f.journal}`).first().innerText().catch(() => '')), 'neuer Hinweis');
+  assert.equal(await page.locator(`#mc-flash-${f.journal}`).count(), 1);
+});
+
+t('Q27 Ungueltige Ziel-ID und leerer Text: der Kommentar entfaellt, der Hinweis erscheint im Verlauf; HTML in der ID wird als Text gezeigt', async (page, e) => {
+  const f = await e.fixture('Q27b');
+  await openEditForm(page, e, f.source, f.journal);
+  await page.fill(`#journal_${f.journal}_notes`, '');
+  await page.fill(`#new_issue_id_${f.journal}`, '<b>zzz</b>');
+  await saveButton(page, f.journal).click();
+  const flash = page.locator(`#history #mc-flash-${f.journal}`);
+  await until(() => flash.isVisible(), 'Hinweis im Verlauf');
+  assert.equal(page.dialogs.length, 0);
+  assert.equal(await flash.locator('b').count(), 0, 'HTML wird nicht interpretiert');
+  assert.match(await flash.innerText(), /<b>zzz<\/b>/);
 });
 
 t('F43 Speichern ohne Ziel-ID: Kommentar wird nur bearbeitet, bleibt im Quellticket, keine Meldung', async (page, e) => {

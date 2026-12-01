@@ -1,1 +1,15 @@
-alert('<%=h t('text_move_comments_wrong_issue_id') %>: <%=h wrong_new_issue_id %>. <%=h t('text_move_comments_comment_wont_be_moved') %>');
+<%# Q27: Meldung zur ungueltigen Ziel-ID als Redmine-Hinweis (div.flash.error) statt als Browser-Alert. Der Text wird
+    HTML-escaped (content_tag), danach fuer das JavaScript-Literal maskiert. Der Kern entfernt das Bearbeitungsformular
+    vor diesem Hook; der Hinweis steht deshalb im Kommentar (#journal-N-notes), bei geloeschtem Kommentar (leerer Text,
+    F39) im Verlauf (#history) oder zuletzt im Inhaltsbereich. %>
+<% mc_flash_id = "mc-flash-#{journal_id.to_i}" %>
+<% mc_text = "#{t('text_move_comments_wrong_issue_id')}: #{wrong_new_issue_id}. #{t('text_move_comments_comment_wont_be_moved')}" %>
+<% mc_flash = content_tag(:div, mc_text, :id => mc_flash_id, :class => 'flash error mc-flash', :role => 'alert') %>
+(function() {
+  $('#<%= mc_flash_id %>').remove();
+  var anchor = $('#journal-<%= journal_id.to_i %>-notes');
+  if (anchor.length === 0) { anchor = $('#history'); }
+  if (anchor.length === 0) { anchor = $('#content'); }
+  anchor.first().prepend('<%= escape_javascript(mc_flash) %>');
+  showAndScrollTo('<%= mc_flash_id %>', null);
+})();

@@ -415,7 +415,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     if wrong_new_issue_id.present?
       return context[:controller].render_to_string(
         partial: 'notes_error',
-        locals: { wrong_new_issue_id: wrong_new_issue_id }
+        locals: { wrong_new_issue_id: wrong_new_issue_id, journal_id: context[:journal].id }
       )
     end
 

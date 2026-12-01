@@ -733,6 +733,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
 
     assert_equal 'PARTIAL notes_error xyz', out
     assert_equal 'notes_error', controller.rendered[:partial]
+    assert_equal journal.id, controller.rendered[:locals][:journal_id] # Q27: Anker fuer den Hinweis
   end
 
   test 'F43 Ohne Fehler und ohne Weiterleitung liefert der JS-Hook nil (keine Ausgabe)' do
