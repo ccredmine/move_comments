@@ -45,6 +45,17 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_not_includes response.body, 'alert('
   end
 
+  test 'Q04 Verschieben ueber die Kern-Aktion: updated_by und updated_on des Zieltickets sind gesetzt' do
+    @target.update_columns(updated_on: 10.days.ago)
+    journal = mc_journal(@source, "#{P} Spur")
+
+    update(journal, "#{P} Spur neu", new_issue_id: @target.id)
+
+    moved = mc_moved_journals(@target, "#{P} Spur neu").first
+    assert_equal 2, moved.updated_by_id
+    assert_in_delta Time.current.to_f, @target.reload.updated_on.to_f, 60
+  end
+
   test 'F25 Die Bearbeitung des Kerns wirkt vor dem Verschieben auch auf private_notes' do
     Role.find(1).add_permission!(:set_notes_private)
     journal = mc_journal(@source, "#{P} wird privat")

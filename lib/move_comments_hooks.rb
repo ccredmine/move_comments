@@ -238,6 +238,12 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     end
     return unless new_journal
 
+    # Spur des Verschiebens im Log (Q04): nur IDs, kein Kommentartext
+    Rails.logger.info(
+      "[MoveComments] Journal ##{source_journal.id} of issue ##{source_journal.journalized_id} moved to " \
+      "issue ##{target_issue.id} as journal ##{new_journal.id} by user ##{User.current.id}"
+    )
+
     # Notify listeners (e.g. redmine_comment_pdftopng) that a comment was
     # moved. Fires only after the transaction has been committed and attachments + their
     # JournalDetails are in place on the new journal, so listeners can safely scan it.
@@ -260,7 +266,10 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       user_id: source_journal.user_id,
       notes: source_journal.notes,
       private_notes: source_journal.private_notes,
-      created_on: source_journal.created_on
+      created_on: source_journal.created_on,
+      # Wer verschoben hat (Q04): die Anzeige "bearbeitet von ..." nennt ihn; bei Systemaufrufen ohne
+      # angemeldeten Benutzer bleibt das Feld leer
+      updated_by_id: (User.current.logged? ? User.current.id : nil)
     )
     
     return nil unless new_journal.save
@@ -338,6 +347,10 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     else
       source_journal.update(notes: nil)
     end
+
+    # Das Zielticket gilt jetzt als geaendert (Q04): sonst erscheint der neue Kommentar, ohne dass
+    # updated_on des Tickets (Listen, Sortierung, "zuletzt aktualisiert") sich bewegt.
+    target_issue.update_column(:updated_on, Time.current)
 
     new_journal
   end

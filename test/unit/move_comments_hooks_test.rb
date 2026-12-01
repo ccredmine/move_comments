@@ -106,7 +106,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert moved.first.private_notes
   end
 
-  test 'F27 Neue Journal-ID, updated_on gleich Verschiebezeitpunkt, updated_by leer, Reaktionen nicht kopiert' do
+  test 'F27 Neue Journal-ID, updated_on gleich Verschiebezeitpunkt, updated_by leer ohne angemeldeten Benutzer, Reaktionen nicht kopiert' do
     notes = "#{MoveCommentsTestSupport::PREFIX} Zeitstempel"
     created = 3.days.ago.change(usec: 0)
     journal = mc_journal(@source_issue, notes, created_on: created)
@@ -421,22 +421,57 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert Issue.find(target.id).watched_by?(author)
   end
 
-  # ---- F36: keine Protokollierung ------------------------------------------------------------
+  # ---- F36 / Q04: Spur des Verschiebens ------------------------------------------------------
 
-  test 'F36 Kein Verschiebe-Journal, keine neuen Details und keine Plugin-Logzeile' do
+  test 'Q04 F36 Kein Verschiebe-Journal und keine neuen Details; eine Logzeile mit IDs, ohne Kommentartext' do
     notes = "#{MoveCommentsTestSupport::PREFIX} still"
     journal = mc_journal(@source_issue, notes)
     journals_before = Journal.count
     details_before = JournalDetail.count
     max_id = Journal.maximum(:id)
+    old_id = journal.id
 
-    log, captured = capture_log { move!(journal, ISSUE_TARGET) }
+    log, captured = capture_log { move_as!(User.find(2), journal, ISSUE_TARGET) }
 
     assert_equal journals_before, Journal.count # eines weg, eines neu, sonst nichts
     assert_equal details_before, JournalDetail.count
     created = Journal.where('id > ?', max_id).to_a
     assert_equal [notes], created.map(&:notes)
-    assert_not_includes log, '[MoveComments]' if captured
+    if captured
+      assert_includes log, "[MoveComments] Journal ##{old_id} of issue ##{ISSUE_SOURCE} moved to issue ##{ISSUE_TARGET} " \
+                           "as journal ##{created.first.id} by user #2"
+      assert_not_includes log, notes
+    end
+  end
+
+  test 'Q04 Das Zielticket erhaelt ein neues updated_on, das Quellticket nicht' do
+    @target_issue.update_columns(updated_on: 10.days.ago)
+    @source_issue.update_columns(updated_on: 10.days.ago)
+    source_before = @source_issue.reload.updated_on
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} updated_on")
+
+    move!(journal, ISSUE_TARGET)
+
+    assert_in_delta Time.current.to_f, @target_issue.reload.updated_on.to_f, 60
+    assert_equal source_before.to_i, @source_issue.reload.updated_on.to_i
+  end
+
+  test 'Q04 Der angemeldete Benutzer wird als updated_by des neuen Journals festgehalten' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} wer"
+    journal = mc_journal(@source_issue, notes, user: User.find(3))
+    move_as!(User.find(2), journal, ISSUE_TARGET)
+    new_journal = mc_moved_journals(@target_issue, notes).first
+    assert_equal 2, new_journal.updated_by_id
+    assert_equal 3, new_journal.user_id # Autor bleibt der Originalautor
+  end
+
+  test 'Q04 Ohne angemeldeten Benutzer (Automatik) bleibt updated_by leer, das Zielticket wird trotzdem aktualisiert' do
+    @target_issue.update_columns(updated_on: 10.days.ago)
+    notes = "#{MoveCommentsTestSupport::PREFIX} Automatik ohne Benutzer"
+    User.current = User.anonymous
+    move!(mc_journal(@source_issue, notes), ISSUE_TARGET)
+    assert_nil mc_moved_journals(@target_issue, notes).first.updated_by_id
+    assert_in_delta Time.current.to_f, @target_issue.reload.updated_on.to_f, 60
   end
 
   # ---- F38: ungueltige Ziel-ID ----------------------------------------------------------------
