@@ -6,7 +6,11 @@
 <% mc_list_id = "ticket-list-#{mc_jid}" %>
 <% mc_ac_id = "ticket-autocomplete-#{mc_jid}" %>
 <% mc_ac_list_id = "ticket-autocomplete-list-#{mc_jid}" %>
-<div style="margin-top: 15px; padding: 10px; border-top: 1px solid #e0e0e0; background: #fafafa;">
+<%# Q09: Die Adressen der Such-Endpunkte kommen von den Routen-Helfern (beruecksichtigen relative_url_root) und
+    werden als data-Attribute an den Block gehaengt; das Skript baut keine festen Pfade mehr. %>
+<div id="mc-move-<%= mc_jid %>" style="margin-top: 15px; padding: 10px; border-top: 1px solid #e0e0e0; background: #fafafa;"
+     data-mc-check-url="<%= move_comments_search_check_issue_project_path %>"
+     data-mc-search-url="<%= move_comments_search_issues_path %>">
   <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
     <strong><%=h t('label_move_to_issue') %></strong>
     <%= text_field_tag :new_issue_id, '', :id => mc_field_id, :placeholder => t('placeholder_move_comments_issue_id'), :style => 'width: 80px; padding: 3px;' %>
@@ -45,6 +49,9 @@
 
 <script>
 (function() {
+  var MC_BLOCK = document.getElementById(<%= "mc-move-#{mc_jid}".to_json.html_safe %>);
+  var MC_CHECK_URL = MC_BLOCK.getAttribute('data-mc-check-url');
+  var MC_SEARCH_URL = MC_BLOCK.getAttribute('data-mc-search-url');
   var MC_FIELD_ID = <%= mc_field_id.to_json.html_safe %>;
   var MC_SEARCH_ID = <%= mc_search_id.to_json.html_safe %>;
   var MC_LIST_ID = <%= mc_ac_list_id.to_json.html_safe %>;
@@ -152,7 +159,7 @@
     }
     var issueId = field.value.trim();
 
-    fetch('/move_comments_search/check_issue_project?issue_id=' + encodeURIComponent(issueId), {
+    fetch(MC_CHECK_URL + '?issue_id=' + encodeURIComponent(issueId), {
       headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
     })
     .then(function(res) { return res.json(); })
@@ -226,7 +233,7 @@
       return;
     }
     var projectParam = MC_ORIGIN_PROJECT_ID ? ('&project_id=' + MC_ORIGIN_PROJECT_ID) : '';
-    fetch('/move_comments_search/issues?term=' + encodeURIComponent(trimmed) + projectParam, {
+    fetch(MC_SEARCH_URL + '?term=' + encodeURIComponent(trimmed) + projectParam, {
       headers: { 'Accept': 'application/json' }
     })
     .then(function(res) { if (!res.ok) throw new Error(); return res.json(); })

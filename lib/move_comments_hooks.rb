@@ -421,7 +421,8 @@ class MoveCommentsHooks < Redmine::Hook::Listener
 
     # Wenn Redirect aktiviert und Ziel vorhanden, leite per JS um
     if moved_to_issue_id.present? && redirect_after_move_enabled?
-      return "window.location = '/issues/#{moved_to_issue_id}';"
+      # Q09: Pfad vom Routen-Helfer des Controllers (beruecksichtigt relative_url_root), als JS-Zeichenkette kodiert
+      return "window.location = #{context[:controller].issue_path(moved_to_issue_id).to_json};"
     end
   end
  

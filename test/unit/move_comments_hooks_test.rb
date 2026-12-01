@@ -689,6 +689,11 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
   class FakeController
     attr_reader :rendered
 
+    # Wie der Routen-Helfer des echten Controllers (Q09); mit relative_url_root kaeme das Praefix davor
+    def issue_path(id)
+      "/issues/#{id}"
+    end
+
     def render_to_string(options)
       @rendered = options
       "PARTIAL #{options[:partial]} #{options[:locals][:wrong_new_issue_id]}"
@@ -702,7 +707,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_equal ISSUE_TARGET, journal.moved_to_issue_id
 
     out = @listener.view_journals_update_js_bottom(journal: journal, controller: FakeController.new)
-    assert_equal "window.location = '/issues/#{ISSUE_TARGET}';", out
+    assert_equal %(window.location = "/issues/#{ISSUE_TARGET}";), out
   end
 
   test 'F37 Mit redirect_after_move=0 (Vorgabe) gibt es keine Weiterleitung und keine Ausgabe' do

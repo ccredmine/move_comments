@@ -67,8 +67,28 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     edit_form(journal)
     assert_includes @html, 'var MC_ORIGIN_PROJECT_ID = 1;'
     assert_includes @html, 'var MC_ORIGIN_PROJECT_NAME = "eCookbook";'
-    assert_includes @html, '/move_comments_search/check_issue_project?issue_id='
+    assert_includes @html, 'data-mc-check-url="/move_comments_search/check_issue_project"'
+    assert_includes @html, "MC_CHECK_URL + '?issue_id='"
     assert_includes @html, 'mc-warn-overlay'
+  end
+
+  test 'Q09 Die Adressen der Such-Endpunkte stehen als data-Attribute am Block und kommen von den Routen-Helfern' do
+    mc_settings('enable_ticket_search' => '1')
+    doc = edit_form(mc_journal(Issue.find(1), "#{P} Adressen"))
+    block = doc.at_css("#mc-move-#{@journal_id}")
+    assert block
+    assert_equal '/move_comments_search/check_issue_project', block['data-mc-check-url']
+    assert_equal '/move_comments_search/issues', block['data-mc-search-url']
+    assert_not_includes @html, "fetch('/move_comments_search"
+  end
+
+  test 'Q09 Mit relative_url_root (Redmine unter /redmine) tragen die Adressen das Praefix' do
+    mc_settings('enable_ticket_search' => '1')
+    journal = mc_journal(Issue.find(1), "#{P} Unterpfad")
+    @request.env['SCRIPT_NAME'] = '/redmine'
+    block = edit_form(journal).at_css("#mc-move-#{journal.id}")
+    assert_equal '/redmine/move_comments_search/check_issue_project', block['data-mc-check-url']
+    assert_equal '/redmine/move_comments_search/issues', block['data-mc-search-url']
   end
 
   test 'F05 Die deutsche Oberflaeche zeigt die deutsche Ueberschrift' do
@@ -121,7 +141,8 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_includes list['style'], 'pointer-events: none'
     assert_includes list['style'], 'z-index: 9999'
     assert_not_includes @html, 'window.autocompleteTickets'
-    assert_includes @html, "/move_comments_search/issues?term="
+    assert_includes @html, 'data-mc-search-url="/move_comments_search/issues"'
+    assert_includes @html, "MC_SEARCH_URL + '?term='"
   end
 
   test 'F07 Mit enable_ticket_search=0 fehlen Feld, Container und Skript' do

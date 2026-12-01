@@ -161,7 +161,16 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     journal = mc_journal(@source, "#{P} Redirect")
     update(journal, "#{P} Redirect", new_issue_id: @target.id)
     assert_response :success
-    assert_includes response.body, "window.location = '/issues/#{@target.id}';"
+    assert_includes response.body, %(window.location = "/issues/#{@target.id}";)
+  end
+
+  test 'Q09 F37 Mit relative_url_root (Redmine unter /redmine) fuehrt die Weiterleitung auf /redmine/issues/<id>' do
+    mc_settings('redirect_after_move' => '1')
+    @request.env['SCRIPT_NAME'] = '/redmine'
+    journal = mc_journal(@source, "#{P} Redirect mit Unterpfad")
+    update(journal, "#{P} Redirect mit Unterpfad", new_issue_id: @target.id)
+    assert_response :success
+    assert_includes response.body, %(window.location = "/redmine/issues/#{@target.id}";)
   end
 
   test 'F37 redirect_after_move=0 (Vorgabe): keine Weiterleitung' do
