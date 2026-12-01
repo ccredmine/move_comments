@@ -1,39 +1,11 @@
-<fieldset>
-  <legend><%= l(:label_mc_settings) %></legend>
-  
+<%# Nur die Felder: Rahmen (div.box.tabular.settings) und Anwenden-Knopf liefert der Kern (Design-Standard E1). %>
+<%# Reihenfolge und Feldnamen sind Vertrag mit den Tests und den gespeicherten Einstellungen. %>
+<%# Locale-Schluessel: label_mc_<name> und text_mc_<name>_info %>
+<% %w[show_user_tickets enable_ticket_search redirect_after_move show_owned_tickets show_commented_tickets
+      show_project_info].each do |name| %>
   <p>
-    <%= content_tag :label, l(:label_mc_show_user_tickets) %>
-    <%= check_box_tag 'settings[show_user_tickets]', '1', @settings['show_user_tickets'] == '1' %>
-    <em class="info"><%= l(:text_mc_show_user_tickets_info) %></em>
+    <%= label_tag "settings_#{name}", l("label_mc_#{name}") %>
+    <%= check_box_tag "settings[#{name}]", '1', @settings[name] == '1', :id => "settings_#{name}" %>
+    <em class="info"><%= l("text_mc_#{name}_info") %></em>
   </p>
-  
-  <p>
-    <%= content_tag :label, l(:label_mc_enable_ticket_search) %>
-    <%= check_box_tag 'settings[enable_ticket_search]', '1', @settings['enable_ticket_search'] == '1' %>
-    <em class="info"><%= l(:text_mc_enable_ticket_search_info) %></em>
-  </p>
-
-  <p>
-    <%= content_tag :label, l(:label_mc_redirect_after_move) %>
-    <%= check_box_tag 'settings[redirect_after_move]', '1', @settings['redirect_after_move'] == '1' %>
-    <em class="info"><%= l(:text_mc_redirect_after_move_info) %></em>
-  </p>
-  
-  <p style="margin-left: 20px;">
-    <%= content_tag :label, l(:label_mc_show_owned_tickets) %>
-    <%= check_box_tag 'settings[show_owned_tickets]', '1', @settings['show_owned_tickets'] == '1' %>
-    <em class="info"><%= l(:text_mc_show_owned_tickets_info) %></em>
-  </p>
-  
-  <p style="margin-left: 20px;">
-    <%= content_tag :label, l(:label_mc_show_commented_tickets) %>
-    <%= check_box_tag 'settings[show_commented_tickets]', '1', @settings['show_commented_tickets'] == '1' %>
-    <em class="info"><%= l(:text_mc_show_commented_tickets_info) %></em>
-  </p>
-  
-  <p>
-    <%= content_tag :label, l(:label_mc_show_project_info) %>
-    <%= check_box_tag 'settings[show_project_info]', '1', @settings['show_project_info'] == '1' %>
-    <em class="info"><%= l(:text_mc_show_project_info_info) %></em>
-  </p>
-</fieldset>
+<% end %>

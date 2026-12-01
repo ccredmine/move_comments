@@ -32,22 +32,23 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     get SETTINGS_PATH
     assert_response :success
 
-    assert_select 'fieldset legend', text: 'Move Comments Settings'
-    boxes = css_select('fieldset input[type=checkbox][name^="settings["]')
+    # Design-Standard E1: nur Felder im Rahmen des Kerns, kein eigenes fieldset
+    assert_select 'fieldset', false
+    assert_select 'div.box.tabular.settings'
+    boxes = css_select('div.box.tabular.settings input[type=checkbox][name^="settings["]')
     assert_equal(ORDER.map { |k| "settings[#{k}]" }, boxes.map { |b| b['name'] })
     assert_equal(['1'] * 6, boxes.map { |b| b['value'] })
 
     checked = boxes.select { |b| b['checked'] }.map { |b| b['name'] }
     assert_equal %w[settings[show_user_tickets] settings[show_commented_tickets] settings[show_project_info]].sort, checked.sort
 
-    labels = css_select('fieldset p label').map(&:text)
+    labels = css_select('div.box.tabular.settings p label')
     assert_equal ['Show user tickets', 'Enable ticket search', 'Redirect after move', 'Show owned tickets',
-                  'Show commented tickets', 'Show project information'], labels
-    assert_equal 6, css_select('fieldset p em.info').size
-
-    # Die beiden eingerueckten Optionen sind rein optisch eingerueckt (20 px)
-    indented = css_select('fieldset p[style*="margin-left: 20px"]')
-    assert_equal 2, indented.size
+                  'Show commented tickets', 'Show project information'], labels.map(&:text)
+    # Design-Standard F1: jedes label gehoert per for/id zu seinem Feld
+    assert_equal(boxes.map { |b| b['id'] }, labels.map { |l| l['for'] })
+    assert_equal 6, css_select('div.box.tabular.settings p em.info').size
+    assert_empty css_select('div.box.tabular.settings [style]'), 'Design-Standard X1: keine Inline-Styles'
   end
 
   test 'F02 Die Einstellungsseite ist nur fuer Administratoren erreichbar (403)' do
