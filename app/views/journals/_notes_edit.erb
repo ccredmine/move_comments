@@ -1,7 +1,7 @@
 <div style="margin-top: 15px; padding: 10px; border-top: 1px solid #e0e0e0; background: #fafafa;">
   <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
     <strong><%=h t('label_move_to_issue') %></strong>
-    <%= text_field_tag :new_issue_id, '', :placeholder => 'ID...', :style => 'width: 80px; padding: 3px;' %>
+    <%= text_field_tag :new_issue_id, '', :placeholder => t('placeholder_move_comments_issue_id'), :style => 'width: 80px; padding: 3px;' %>
     <% if defined?(enable_ticket_search) && enable_ticket_search %>
       <%= text_field_tag :ticket_search, '', :placeholder => t('placeholder_search_tickets'),
                          :style => 'width: 260px; padding: 3px; font-size: 12px;',

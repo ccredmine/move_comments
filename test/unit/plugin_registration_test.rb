@@ -57,47 +57,57 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     assert_not listener.respond_to?(:move_comments_after_journal_move)
   end
 
-  test 'F44(b) Wurzel-Partials sind Dubletten ohne Zusatzfunktionen und werden von journals/ ueberlagert' do
-    root_edit = File.read(File.join(PLUGIN_ROOT, 'app/views/_notes_edit.erb'))
-    assert_includes root_edit, 'new_issue_id'
-    assert_not_includes root_edit, 'ticket_search'
-    assert_not_includes root_edit, 'check_issue_project'
-    assert File.exist?(File.join(PLUGIN_ROOT, 'app/views/_notes_error.js.erb'))
+  # F44(b) (Wurzel-Partials als Dubletten) ist mit Q19 entfallen: siehe test/unit/view_files_test.rb
 
-    lookup = JournalsController.new.lookup_context
-    lookup.formats = [:html]
-    found = lookup.find_all('notes_edit', JournalsController._prefixes, true)
-    assert found.any?
-    assert_match %r{redmine_move_comments/app/views/journals/_notes_edit\.erb\z}, found.first.identifier.to_s
-  end
-
-  test 'F45 Lokalisierung: de und en haben 23 gleiche Schluessel, es und fr nur drei' do
+  test 'Q21 F45 Lokalisierung: alle vier Sprachen haben dieselben 24 Schluessel (Paritaet), keine Luecken mehr' do
     keys = lambda do |lang|
       data = YAML.load_file(File.join(PLUGIN_ROOT, 'config/locales', "#{lang}.yml"))
       data[lang].keys.sort
     end
-    assert_equal 23, keys.call('de').size
-    assert_equal keys.call('de'), keys.call('en')
-
-    three = %w[comment_wont_be_moved label_move_to_issue wrong_issue_id]
-    assert_equal three, keys.call('es')
-    assert_equal three, keys.call('fr')
+    assert_equal 24, keys.call('de').size
+    %w[en es fr].each { |lang| assert_equal keys.call('de'), keys.call(lang), "Schluessel in #{lang}" }
+    # Auch alle weiteren mitgelieferten Sprachdateien (falls spaeter hinzugefuegt) muessen vollstaendig sein
+    Dir[File.join(PLUGIN_ROOT, 'config/locales/*.yml')].each do |f|
+      lang = File.basename(f, '.yml')
+      assert_equal keys.call('de'), keys.call(lang), "Schluessel in #{lang}"
+    end
   end
 
-  test 'F45 Fehlende Schluessel in es und fr fallen auf Englisch zurueck' do
-    expected = ::I18n.t('label_cross_project_warning', locale: :en)
-    assert_equal 'Different project', expected
-    %i[es fr].each do |lang|
-      assert_equal expected, ::I18n.t('label_cross_project_warning', locale: lang), "Sprache #{lang}"
+  test 'Q21 Die Platzhalter %{...} stimmen in allen Sprachen ueberein, kein Wert ist leer' do
+    de = YAML.load_file(File.join(PLUGIN_ROOT, 'config/locales/de.yml'))['de']
+    Dir[File.join(PLUGIN_ROOT, 'config/locales/*.yml')].each do |f|
+      lang = File.basename(f, '.yml')
+      data = YAML.load_file(f)[lang]
+      de.each do |key, text|
+        assert data[key].to_s.strip.present?, "#{lang}.#{key} ist leer"
+        assert_equal text.scan(/%\{(\w+)\}/).flatten.sort, data[key].scan(/%\{(\w+)\}/).flatten.sort, "Platzhalter in #{lang}.#{key}"
+      end
     end
-    # Vorhandene Schluessel bleiben in der eigenen Sprache
-    assert_not_equal ::I18n.t('label_move_to_issue', locale: :en), ::I18n.t('label_move_to_issue', locale: :es)
+  end
+
+  test 'Q21 es und fr liefern eigene Texte statt Englisch (kein Rueckfall mehr)' do
+    %i[es fr].each do |lang|
+      %w[label_cross_project_warning button_confirm_move text_click_to_select_ticket label_move_comments_settings].each do |key|
+        assert_not_equal ::I18n.t(key, locale: :en), ::I18n.t(key, locale: lang), "#{lang}.#{key}"
+      end
+    end
+    assert_equal 'Autre projet', ::I18n.t('label_cross_project_warning', locale: :fr)
+    assert_equal 'Otro proyecto', ::I18n.t('label_cross_project_warning', locale: :es)
+  end
+
+  test 'Q21 Der Platzhalter des ID-Feldes und die Meldungstexte kommen aus der Uebersetzung (mit Plugin-Praefix)' do
+    assert_equal 'ID...', ::I18n.t('placeholder_move_comments_issue_id', locale: :de)
+    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_move_comments_wrong_issue_id', locale: :de)
+    assert_equal 'Wrong target issue ID specified', ::I18n.t('text_move_comments_wrong_issue_id', locale: :en)
+    # die frueheren Schluessel ohne Praefix existieren nicht mehr (Kollisionsgefahr mit fremden Plugins)
+    assert_equal 'translation missing', ::I18n.t('wrong_issue_id', locale: :en, default: 'translation missing')
+    assert_equal 'translation missing', ::I18n.t('comment_wont_be_moved', locale: :en, default: 'translation missing')
   end
 
   test 'F45 Deutsche und englische Texte der Oberflaeche' do
     assert_equal 'Kommentar zu anderem Ticket verschieben', ::I18n.t('label_move_to_issue', locale: :de)
     assert_equal 'Move comment to another issue', ::I18n.t('label_move_to_issue', locale: :en)
     assert_equal 'Anderes Projekt', ::I18n.t('label_cross_project_warning', locale: :de)
-    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('wrong_issue_id', locale: :de)
+    assert_equal 'Falsche Ziel-Ticket-ID angegeben', ::I18n.t('text_move_comments_wrong_issue_id', locale: :de)
   end
 end

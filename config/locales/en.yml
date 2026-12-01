@@ -1,7 +1,7 @@
 en:
   label_move_to_issue: "Move comment to another issue"
-  wrong_issue_id: "Wrong target issue ID specified"
-  comment_wont_be_moved: "The comment will not be moved!"
+  text_move_comments_wrong_issue_id: "Wrong target issue ID specified"
+  text_move_comments_comment_wont_be_moved: "The comment will not be moved!"
   label_move_comments_settings: "Move Comments Settings"
   label_show_user_tickets: "Show user tickets"
   text_show_user_tickets_info: "Displays a list of tickets where the user has made comments or owns"
@@ -22,3 +22,4 @@ en:
   text_cross_project_warning: "Issue #%{issue_id} belongs to project \"%{target_project}\", not \"%{source_project}\". Move the comment there anyway?"
   button_cancel_move: "Cancel"
   button_confirm_move: "Move anyway"
+  placeholder_move_comments_issue_id: "ID..."

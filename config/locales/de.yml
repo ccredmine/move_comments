@@ -1,8 +1,8 @@
 de:
   label_move_to_issue: "Kommentar zu anderem Ticket verschieben"
-  wrong_issue_id: "Falsche Ziel-Ticket-ID angegeben"
-  comment_wont_be_moved: "Der Kommentar wird nicht verschoben!"
-  label_move_comments_settings: "Move Comments Einstellungen"
+  text_move_comments_wrong_issue_id: "Falsche Ziel-Ticket-ID angegeben"
+  text_move_comments_comment_wont_be_moved: "Der Kommentar wird nicht verschoben!"
+  label_move_comments_settings: "Kommentare verschieben: Einstellungen"
   label_show_user_tickets: "Benutzer-Tickets anzeigen"
   text_show_user_tickets_info: "Zeigt eine Liste der Tickets an, in denen der Benutzer Kommentare verfasst hat oder die ihm gehören"
   label_enable_ticket_search: "Ticket-Suche aktivieren"
@@ -22,3 +22,4 @@ de:
   text_cross_project_warning: "Ticket #%{issue_id} gehört zum Projekt \"%{target_project}\", nicht zu \"%{source_project}\". Kommentar trotzdem dorthin verschieben?"
   button_cancel_move: "Abbrechen"
   button_confirm_move: "Trotzdem verschieben"
+  placeholder_move_comments_issue_id: "ID..."
