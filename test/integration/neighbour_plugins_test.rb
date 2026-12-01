@@ -54,9 +54,9 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
 
     new_journal = mc_moved_journals(@target, notes).first
     unless mc_sendmail_relinks?
-      # Alter sendmail (Stand A, K5b-Mischbetrieb): relinkt nicht, das before_destroy loescht die Zeilen mit dem
-      # Quell-Journal. move_comments warnt dazu im Log (siehe unit/before_cleanup_warning_test).
-      assert_nil RedmineSendmailDispatch.find_by(id: dispatch.id)
+      # Alter sendmail (Stand A, K5b-Mischbetrieb): relinkt nicht, die Zeile verliert mit dem Quell-Journal die
+      # Zuordnung zum Kommentar (before_destroy). move_comments warnt dazu im Log (siehe K5b-Warnungstests).
+      assert mc_dispatch_detached?(dispatch.id)
       assert_nil Journal.find_by(id: journal.id)
       return
     end

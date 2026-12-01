@@ -102,6 +102,13 @@ module MoveCommentsTestSupport
     end
   end
 
+  # K5b, alter sendmail: Die Zeile ist nach dem Zerstoeren des Quell-Journals dem Kommentar nicht mehr
+  # zugeordnet (geloescht oder journal_id NULL, je nach Stand der Datenbank), sie zeigt nie auf das neue Journal.
+  def mc_dispatch_detached?(dispatch_id)
+    row = RedmineSendmailDispatch.find_by(id: dispatch_id)
+    row.nil? || row.journal_id.nil?
+  end
+
   # Antworten auf Bearbeiten-Anfragen sind JavaScript mit eingebettetem, escaptem HTML;
   # fuer Inhaltspruefungen wird das Escaping der JS-Zeichenkette zurueckgenommen.
   def mc_unescape_js(text)
