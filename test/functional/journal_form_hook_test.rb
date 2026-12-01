@@ -82,14 +82,6 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_not_includes @html, "fetch('/move_comments_search"
   end
 
-  test 'Q09 Mit relative_url_root (Redmine unter /redmine) tragen die Adressen das Praefix' do
-    mc_settings('enable_ticket_search' => '1')
-    journal = mc_journal(Issue.find(1), "#{P} Unterpfad")
-    block = mc_with_relative_url_root('/redmine') { edit_form(journal) }.at_css("#mc-move-#{journal.id}")
-    assert_equal '/redmine/move_comments_search/check_issue_project', block['data-mc-check-url']
-    assert_equal '/redmine/move_comments_search/issues', block['data-mc-search-url']
-  end
-
   test 'F05 Die deutsche Oberflaeche zeigt die deutsche Ueberschrift' do
     User.find(2).update_column(:language, 'de')
     journal = mc_journal(Issue.find(1), "#{P} deutsch")

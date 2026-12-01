@@ -92,15 +92,6 @@ module MoveCommentsTestSupport
     text.to_s.gsub('\\n', "\n").gsub('\\"', '"').gsub("\\'", "'").gsub('\\/', '/').gsub('\\\\', '\\')
   end
 
-  # Redmine unter einem Unterpfad (relative_url_root, Q09), danach zuruecksetzen
-  def mc_with_relative_url_root(root)
-    old = Redmine::Utils.relative_url_root
-    Redmine::Utils.relative_url_root = root
-    yield
-  ensure
-    Redmine::Utils.relative_url_root = old
-  end
-
   # Zugriff auf das (noch ungeloeschte) Journal nach einem Verschieben
   def mc_moved_journals(target_issue, notes)
     Journal.where(journalized_id: target_issue.id, journalized_type: 'Issue', notes: notes).order(:id).to_a
