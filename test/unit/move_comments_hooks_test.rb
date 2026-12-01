@@ -475,7 +475,38 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
 
   # ---- F35: Nebenwirkungen des Kerns --------------------------------------------------------
 
-  test 'Q05 F35 Das Verschieben loest keine Benachrichtigung zum Zielticket aus (deliveries bleibt leer)' do
+  # Vorgabe = Altstand (c250e21): Das neue Journal ist fuer den Kern ein neuer Kommentar im Zielticket.
+  test 'F35 Vorgabe (Altstand): Das Verschieben benachrichtigt wie ein neuer Kommentar, auch den Zugewiesenen des Zieltickets' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Benachrichtigung"
+    journal = mc_journal(@source_issue, notes)
+    ActionMailer::Base.deliveries.clear
+
+    with_settings notified_events: %w[issue_updated] do
+      move!(journal, ISSUE_TARGET)
+    end
+
+    mails = ActionMailer::Base.deliveries
+    assert_operator mails.size, :>=, 1
+    recipients = mails.flat_map { |m| Array(m.to) + Array(m.cc) + Array(m.bcc) }
+    assert_includes recipients, User.find(3).mail # dem Zielticket 2 zugewiesen
+    assert_equal 1, mc_moved_journals(@target_issue, notes).size
+  end
+
+  test 'N1 F35 Bestandsinstallation ohne Schluessel suppress_move_notifications: Verhalten des Altstands (Benachrichtigung)' do
+    Setting.plugin_redmine_move_comments = { 'show_user_tickets' => '1' }
+    Setting.clear_cache
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} ohne Schluessel")
+    ActionMailer::Base.deliveries.clear
+
+    with_settings notified_events: %w[issue_updated] do
+      move!(journal, ISSUE_TARGET)
+    end
+
+    assert_operator ActionMailer::Base.deliveries.size, :>=, 1
+  end
+
+  test 'Q05 F35 Mit suppress_move_notifications=1 loest das Verschieben keine Benachrichtigung zum Zielticket aus' do
+    mc_settings('suppress_move_notifications' => '1')
     notes = "#{MoveCommentsTestSupport::PREFIX} Benachrichtigung"
     journal = mc_journal(@source_issue, notes)
     ActionMailer::Base.deliveries.clear

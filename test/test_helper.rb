@@ -25,7 +25,8 @@ module MoveCommentsTestSupport
     'show_owned_tickets'     => '0',
     'show_commented_tickets' => '1',
     'show_project_info'      => '0',
-    'redirect_after_move'    => '0'
+    'redirect_after_move'    => '0',
+    'suppress_move_notifications' => '0'
   }.freeze
 
   def self.included(base)

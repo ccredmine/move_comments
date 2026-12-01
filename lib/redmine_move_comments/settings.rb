@@ -13,7 +13,9 @@ module RedmineMoveComments
       'show_owned_tickets'     => '0',
       'show_commented_tickets' => '1',
       'show_project_info'      => '0',
-      'redirect_after_move'    => '0'
+      'redirect_after_move'    => '0',
+      # Vorgabe '0' = Verhalten des Altstands (c250e21); '1' schaltet die Korrektur aus 0.3.0 ein (Q05).
+      'suppress_move_notifications' => '0'
     }.freeze
 
     # K3 (Ziehen): Schluessel, der frueher dem Plugin journal_navigator gehoerte. Er steht bewusst NICHT in DEFAULTS:

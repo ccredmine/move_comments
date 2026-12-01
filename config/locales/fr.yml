@@ -15,6 +15,8 @@ fr:
   text_mc_show_commented_tickets_info: "Affiche les tickets dans lesquels l'utilisateur a écrit des commentaires"
   label_mc_show_project_info: "Afficher les informations du projet"
   text_mc_show_project_info_info: "Affiche le nom du projet pour chaque ticket"
+  label_mc_suppress_move_notifications: "Supprimer les notifications lors du déplacement"
+  text_mc_suppress_move_notifications_info: "Si activé, le déplacement d'un commentaire n'envoie aucun e-mail de notification (sinon les observateurs, la personne assignée et les utilisateurs mentionnés du ticket cible sont notifiés comme pour un nouveau commentaire) ; concerne tous ceux qui déplacent des commentaires."
   label_mc_subticket_move_enabled: "Activer le glisser-déposer vers les sous-tickets"
   text_mc_subticket_move_enabled_info: "Pour les tickets ayant des sous-tickets, les commentaires peuvent être déplacés vers un sous-ticket par glisser-déposer (ou via une liste de choix). Si ce réglage n'a jamais été enregistré, la valeur du plugin journal_navigator s'applique."
   label_mc_your_tickets_with_comments: "Vos tickets"

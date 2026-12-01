@@ -332,11 +332,12 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       # angemeldeten Benutzer bleibt das Feld leer
       updated_by_id:    (User.current.logged? ? User.current.id : nil)
     )
-    # Verschieben ist kein neuer Kommentar (Q05, Befund Q02 der Liste): keine Kern-Benachrichtigung
-    # ("<Autor> hat aktualisiert") an Beobachter, Zugewiesene und Erwaehnte des Zieltickets und keine
-    # Mail unter dem Namen des Originalautors. Der Autor wird weiterhin als Beobachter eingetragen,
-    # wenn der Kern das fuer neue Kommentare vorsieht (add_watcher).
-    new_journal.notify = false
+    # Vorgabe wie im Altstand (c250e21): Das neue Journal gilt fuer den Kern als neuer Kommentar im Zielticket,
+    # Beobachter, Zugewiesene und Erwaehnte werden nach den Kern-Einstellungen benachrichtigt.
+    # Mit der Einstellung suppress_move_notifications (Q05, Befund Q02 der Liste) entfaellt jede
+    # Kern-Benachrichtigung ("<Autor> hat aktualisiert", Mail unter dem Namen des Originalautors). Der Autor
+    # wird in beiden Faellen als Beobachter eingetragen, wenn der Kern das fuer neue Kommentare vorsieht.
+    new_journal.notify = false if RedmineMoveComments::Settings.bool('suppress_move_notifications')
     new_journal
   end
 

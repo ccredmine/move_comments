@@ -103,8 +103,9 @@ class NeighbourMoveRegressionTest < MoveCommentsIntegrationTestCase
     assert_equal new_journal.id, marker.reload.journal_id
   end
 
-  test 'P02 Mit notify=false (Q02) entstehen beim Verschieben weder Mails noch neue Versandprotokoll-Zeilen' do
+  test 'P02 Mit suppress_move_notifications=1 (notify=false, Q02) entstehen beim Verschieben weder Mails noch neue Versandprotokoll-Zeilen' do
     need_both!
+    mc_settings('suppress_move_notifications' => '1')
     notes = "#{P} still"
     journal = mc_journal(@source, notes)
     add_dispatch(journal)
