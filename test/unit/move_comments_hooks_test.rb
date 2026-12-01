@@ -515,6 +515,39 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_empty MoveCommentsTestRecorder.calls
   end
 
+  # ---- Q06: Ergebnis des Verschiebens ---------------------------------------------------------
+
+  test 'Q06 Bei Erfolg liefert der Hook das neue Journal im Zielticket zurueck' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Rueckgabe"
+    journal = mc_journal(@source_issue, notes)
+
+    result = move!(journal, ISSUE_TARGET)
+
+    assert_kind_of Journal, result
+    assert_equal mc_moved_journals(@target_issue, notes).first, result
+    assert_equal result.id, MoveCommentsTestRecorder.calls.first[:new_journal].id
+  end
+
+  test 'Q06 Ohne Verschiebewunsch, bei ungueltigem Ziel und bei Ziel gleich Quelle ist die Rueckgabe nil' do
+    journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} nil")
+    assert_nil move!(journal, '')
+    assert_nil move!(journal, 'abc')
+    assert_nil move!(journal, ISSUE_SOURCE)
+    assert_nil move!(journal, 99_999_999)
+  end
+
+  test 'Q06 Der Vertrag bleibt: Erfolgskriterium der Konsumenten und Hook-Kontext sind unveraendert' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} Vertrag"
+    journal = mc_journal(@source_issue, notes)
+    result = move!(journal, ISSUE_TARGET)
+    remaining = Journal.find_by(id: journal.id)
+    assert(remaining.nil? || remaining.notes.blank?)
+    assert_equal %i[new_journal source_journal target_issue], MoveCommentsTestRecorder.calls.first.keys.sort
+    assert_equal @target_issue, MoveCommentsTestRecorder.calls.first[:target_issue]
+    assert_equal result, MoveCommentsTestRecorder.calls.first[:new_journal]
+    assert_nil journal.wrong_new_issue_id
+  end
+
   test 'F39 Bei leerer Notiz werden auch Anhaenge nicht umgehaengt' do
     journal = mc_journal(@source_issue, "#{MoveCommentsTestSupport::PREFIX} Anhang ohne Text")
     attachment, = mc_journal_attachment(journal, 'mc-bleibt.txt')

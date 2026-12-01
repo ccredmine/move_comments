@@ -2,6 +2,29 @@
 
 # Hook class for Redmine Move Comments Plugin
 # Provides functionality to move comments between issues
+#
+# VERTRAG (von Nachbar-Plugins genutzt: mail_handler, journal_navigator, sendmail; nicht aendern):
+#
+# Klasse und Hook-Namen
+#   MoveCommentsHooks, :controller_journals_edit_post, :view_journals_notes_form_after_notes,
+#   :view_journals_update_js_bottom und der Hook, den das Plugin selbst ruft:
+#   :move_comments_after_journal_move (Kontext: source_journal, new_journal, target_issue).
+#
+# Aufruf des Verschiebens: Redmine::Hook.call_hook(:controller_journals_edit_post, journal: <Journal>,
+#   params: { 'new_issue_id' => '<ID>' }[, controller: ..., request: ...])
+#   - Mit controller oder request im Kontext (Anfrage eines Benutzers) gelten die Rechte von User.current
+#     im Zielticket (sichtbar, add_issue_notes, bei privater Notiz set_notes_private).
+#   - Ohne beides (Systemaufruf, z. B. mail_handler-Automatik) wird kein Recht geprueft.
+#
+# Ergebnis (am Journal, das uebergeben wurde, und als Rueckgabewert)
+#   - Kein Verschiebewunsch (leere ID): Rueckgabe nil, wrong_new_issue_id nil.
+#   - Ziel ungueltig, nicht erlaubt oder gleich dem Quellticket:
+#     journal.wrong_new_issue_id = eingegebene ID (Anzeige als Alert), nichts wird verschoben, Rueckgabe nil.
+#   - Neues Journal nicht speicherbar (z. B. leere Notiz): nichts wird verschoben, Rueckgabe nil.
+#   - Erfolg: Rueckgabe ist das neue Journal im Zielticket (Q06); mit Einstellung redirect_after_move=1
+#     ausserdem journal.moved_to_issue_id = ID des Zieltickets. Das Quell-Journal ist danach zerstoert oder
+#     hat keine Notiz mehr (Erfolgskriterium der Konsumenten: remaining.nil? || remaining.notes.blank?).
+#   - Fehler in der Transaktion (Q03) werden nach dem Rollback als Ausnahme weitergereicht.
 class MoveCommentsHooks < Redmine::Hook::Listener
   
   # Renders the 'Move comment to another issue' form field
@@ -40,7 +63,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # This hook is called after a journal edit POST request
   # 
   # @param context [Hash] The context hash containing params, journal, and other data
-  # @return [void]
+  # @return [Journal, nil] das neue Journal im Zielticket bei Erfolg, sonst nil (siehe VERTRAG oben)
   def controller_journals_edit_post(context = {})
     return unless context[:journal] && context[:params]
     
@@ -61,13 +84,17 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       return
     end
     
-    move_journal_to_issue(current_journal, target_issue)
+    new_journal = move_journal_to_issue(current_journal, target_issue)
+
+    return nil if new_journal.nil?
 
     # Optionaler Redirect nach erfolgreichem Move
     if redirect_after_move_enabled?
       context[:journal].class.module_eval { attr_accessor :moved_to_issue_id }
       context[:journal].moved_to_issue_id = target_issue.id
     end
+
+    new_journal
   end
   
   private
@@ -233,14 +260,14 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   #
   # @param source_journal [Journal] The journal to move
   # @param target_issue [Issue] The target issue to move the journal to
-  # @return [void]
+  # @return [Journal, nil] das neue Journal oder nil, wenn es nicht gespeichert werden konnte (Q06, Q07)
   def move_journal_to_issue(source_journal, target_issue)
     # requires_new: echte Transaktion bzw. Savepoint, auch wenn der Aufrufer bereits in einer Transaktion
     # steht (Tests mit Transaktions-Fixtures, mail_handler-Automatik)
     new_journal = Journal.transaction(requires_new: true) do
       perform_journal_move(source_journal, target_issue)
     end
-    return unless new_journal
+    return nil unless new_journal
 
     # Spur des Verschiebens im Log (Q04): nur IDs, kein Kommentartext
     Rails.logger.info(
@@ -257,6 +284,8 @@ class MoveCommentsHooks < Redmine::Hook::Listener
       new_journal: new_journal,
       target_issue: target_issue
     )
+
+    new_journal
   end
 
   # Die Schritte des Verschiebens; muss innerhalb der Transaktion von move_journal_to_issue laufen.
