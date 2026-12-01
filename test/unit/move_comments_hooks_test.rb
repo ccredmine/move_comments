@@ -343,17 +343,31 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
 
   # ---- F34: Sonderfaelle ohne Pruefung -------------------------------------------------------
 
-  test 'F34 Ziel gleich Quellticket: neue ID, altes Journal zerstoert, Anzahl bleibt gleich' do
+  test 'Q02 F34 Ziel gleich Quellticket wird wie ein unbekanntes Ziel behandelt: nichts aendert sich' do
     notes = "#{MoveCommentsTestSupport::PREFIX} gleiches Ticket"
     journal = mc_journal(@source_issue, notes)
     old_id = journal.id
     before = Journal.where(journalized_id: ISSUE_SOURCE, journalized_type: 'Issue').count
 
-    move!(journal, ISSUE_SOURCE)
+    assert_no_difference 'Journal.count' do
+      move!(journal, ISSUE_SOURCE)
+      move!(journal, "##{ISSUE_SOURCE}")
+    end
 
     assert_equal before, Journal.where(journalized_id: ISSUE_SOURCE, journalized_type: 'Issue').count
-    assert_nil Journal.find_by(id: old_id)
-    assert_not_equal old_id, mc_moved_journals(@source_issue, notes).first.id
+    assert_equal old_id, mc_moved_journals(@source_issue, notes).first.id
+    assert_equal "##{ISSUE_SOURCE}", journal.wrong_new_issue_id
+    assert_empty MoveCommentsTestRecorder.calls
+  end
+
+  test 'Q02 Ziel gleich Quellticket gilt auch fuer Aufrufe aus einer Anfrage mit allen Rechten' do
+    notes = "#{MoveCommentsTestSupport::PREFIX} gleiches Ticket (Anfrage)"
+    journal = mc_journal(@source_issue, notes)
+    assert_no_difference 'Journal.count' do
+      move_as!(User.find(2), journal, ISSUE_SOURCE)
+    end
+    assert_equal ISSUE_SOURCE.to_s, journal.wrong_new_issue_id
+    assert_not_nil Journal.find_by(id: journal.id)
   end
 
   test 'F34 Systemaufruf ohne Controller: geschlossenes Zielticket und Ticket in privatem Projekt werden ohne Pruefung akzeptiert' do

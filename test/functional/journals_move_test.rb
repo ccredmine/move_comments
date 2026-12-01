@@ -131,13 +131,16 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_response :unauthorized
   end
 
-  test 'F34 Q01 Das Zielticket darf das Quellticket sein (kein Schutz): neue Journal-ID' do
+  test 'Q02 F34 Ziel gleich Quellticket: Alert wie bei unbekannter ID, Journal bleibt unveraendert (gleiche ID)' do
     journal = mc_journal(@source, "#{P} Selbstverschiebung")
-    update(journal, "#{P} Selbstverschiebung", new_issue_id: @source.id)
+    assert_no_difference 'Journal.count' do
+      update(journal, "#{P} Selbstverschiebung neu", new_issue_id: @source.id)
+    end
     assert_response :success
-    moved = mc_moved_journals(@source, "#{P} Selbstverschiebung")
-    assert_equal 1, moved.size
-    assert_not_equal journal.id, moved.first.id
+    assert_includes response.body, "alert('Wrong target issue ID specified: #{@source.id}."
+    moved = mc_moved_journals(@source, "#{P} Selbstverschiebung neu")
+    assert_equal [journal.id], moved.map(&:id)
+    assert_empty MoveCommentsTestRecorder.calls
   end
 
   # ---- F37 ------------------------------------------------------------------------------

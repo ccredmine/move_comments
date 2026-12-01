@@ -193,7 +193,8 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   # Die ID wird zuerst normalisiert (Q14). Mit Benutzer (Aufruf aus einer Anfrage, Q01): das Ticket muss
   # fuer ihn sichtbar sein, er muss dort Kommentare hinzufuegen duerfen (Recht add_issue_notes im
   # Zielprojekt) und bei privater Notiz auch set_notes_private. Jeder Verstoss ergibt nil, wie bei einem
-  # unbekannten Ticket (kein Hinweis darauf, ob das Ticket existiert).
+  # unbekannten Ticket (kein Hinweis darauf, ob das Ticket existiert). Dasselbe gilt, wenn das Ziel das
+  # Quellticket des Journals ist (auch bei Systemaufrufen).
   # 
   # @param issue_id [String, Integer] The ID of the target issue
   # @param user [User, nil] der handelnde Benutzer oder nil (Systemaufruf ohne Rechtepruefung)
@@ -202,6 +203,9 @@ class MoveCommentsHooks < Redmine::Hook::Listener
   def find_target_issue(issue_id, user = nil, journal = nil)
     id = normalize_issue_id(issue_id)
     return nil unless id
+    # Ziel gleich Quellticket: waere ein Verschieben auf der Stelle (neue Journal-ID, alter Anker bricht,
+    # erneute Benachrichtigung). Wie ein unbekanntes Ziel behandeln, nichts aendert sich (Q01/Q26).
+    return nil if journal && journal.journalized_type == 'Issue' && journal.journalized_id == id
 
     return Issue.find_by(id: id) unless user
 
