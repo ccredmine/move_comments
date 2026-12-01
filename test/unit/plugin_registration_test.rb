@@ -59,12 +59,12 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
 
   # F44(b) (Wurzel-Partials als Dubletten) ist mit Q19 entfallen: siehe test/unit/view_files_test.rb
 
-  test 'Q21 F45 Lokalisierung: alle vier Sprachen haben dieselben 24 Schluessel (Paritaet), keine Luecken mehr' do
+  test 'Q21 F45 Lokalisierung: alle vier Sprachen haben dieselben 25 Schluessel (Paritaet), keine Luecken mehr' do
     keys = lambda do |lang|
       data = YAML.load_file(File.join(PLUGIN_ROOT, 'config/locales', "#{lang}.yml"))
       data[lang].keys.sort
     end
-    assert_equal 24, keys.call('de').size
+    assert_equal 25, keys.call('de').size
     %w[en es fr].each { |lang| assert_equal keys.call('de'), keys.call(lang), "Schluessel in #{lang}" }
     # Auch alle weiteren mitgelieferten Sprachdateien (falls spaeter hinzugefuegt) muessen vollstaendig sein
     Dir[File.join(PLUGIN_ROOT, 'config/locales/*.yml')].each do |f|

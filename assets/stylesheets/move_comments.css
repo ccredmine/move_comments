@@ -1,0 +1,175 @@
+/* redmine_move_comments: Formularblock "Kommentar zu anderem Ticket verschieben" und Warndialog (Q12).
+   Alle Klassen tragen das Praefix mc-; Inline-Styles gibt es nicht mehr (CSP-tauglich). */
+
+[hidden].mc-overlay,
+.mc-move [hidden] {
+  display: none !important;
+}
+
+.mc-move {
+  margin-top: 15px;
+  padding: 10px;
+  border-top: 1px solid #e0e0e0;
+  background: #fafafa;
+}
+
+.mc-move-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mc-move-title {
+  font-weight: bold;
+}
+
+.mc-move input.mc-issue-id {
+  width: 80px;
+  padding: 3px;
+}
+
+.mc-move input.mc-search-input {
+  width: 260px;
+  padding: 3px;
+  font-size: 12px;
+}
+
+/* Trefferliste der Ticketsuche */
+.mc-autocomplete {
+  position: relative;
+}
+
+.mc-suggestions {
+  position: absolute;
+  background: #fff;
+  border: 1px solid #ddd;
+  width: 260px;
+  max-height: 180px;
+  overflow-y: auto;
+  z-index: 9999;
+}
+
+.mc-suggestions .mc-option {
+  padding: 4px 8px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+/* Liste der eigenen Tickets */
+.mc-ticket-block {
+  margin-top: 8px;
+}
+
+.mc-ticket-list {
+  max-height: 120px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  background: #fff;
+}
+
+.mc-ticket-item {
+  padding: 4px 8px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 12px;
+}
+
+.mc-ticket-id {
+  font-weight: bold;
+  color: #169;
+}
+
+.mc-ticket-subject {
+  color: #333;
+  margin-top: 2px;
+}
+
+.mc-ticket-project {
+  color: #666;
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+.mc-ticket-hint {
+  font-size: 10px;
+  color: #666;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.mc-option:hover,
+.mc-option.mc-active {
+  background-color: #e6f3ff;
+}
+
+.mc-option:focus {
+  outline: 2px solid #169;
+  outline-offset: -2px;
+}
+
+.mc-option[aria-selected="true"] {
+  background-color: #d6ebff;
+}
+
+/* Warndialog bei Verschieben in ein anderes Projekt */
+.mc-overlay {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 99998;
+  align-items: center;
+  justify-content: center;
+}
+
+.mc-dialog {
+  background: #fff;
+  border: 1px solid #bbb;
+  border-radius: 3px;
+  padding: 24px 28px 20px;
+  max-width: 440px;
+  width: 90%;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.mc-dialog:focus {
+  outline: none;
+}
+
+.mc-dialog-title {
+  margin: 0 0 10px 0;
+  font-weight: bold;
+  font-size: 14px;
+  color: #c00;
+}
+
+.mc-dialog-text {
+  margin: 0 0 18px 0;
+  line-height: 1.5;
+  color: #333;
+}
+
+.mc-dialog-buttons {
+  text-align: right;
+}
+
+.mc-dialog-buttons .mc-dialog-cancel {
+  margin-right: 10px;
+  padding: 5px 16px;
+  cursor: pointer;
+}
+
+.mc-dialog-buttons .mc-dialog-ok {
+  padding: 5px 16px;
+  background: #c00;
+  color: #fff;
+  border: 1px solid #a00;
+  border-radius: 2px;
+  cursor: pointer;
+}

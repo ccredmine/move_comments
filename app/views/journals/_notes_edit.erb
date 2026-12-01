@@ -1,283 +1,65 @@
-<%# Q08: Das Partial kann mehrfach auf einer Seite stehen (ein Bearbeitungsformular je Kommentar). Alle IDs tragen die
-    Journal-ID als Suffix; der Formularparameter bleibt `new_issue_id`. %>
+<%# Formularblock "Kommentar zu anderem Ticket verschieben" (Hook view_journals_notes_form_after_notes).
+    Das Partial steht je Bearbeitungsformular einmal auf der Seite (Q08): alle IDs tragen die Journal-ID als
+    Suffix, der Formularparameter bleibt `new_issue_id`. Stil und Verhalten liegen in
+    assets/stylesheets/move_comments.css und assets/javascripts/move_comments.js (Q12); die Konfiguration
+    (Adressen der Such-Endpunkte aus den Routen-Helfern, Ursprungsprojekt, Beschriftungen) kommt als
+    data-Attribute an den Block (Q09, Q12). %>
 <% mc_jid = (local_assigns[:journal_id] || SecureRandom.hex(4)).to_s %>
 <% mc_field_id = "new_issue_id_#{mc_jid}" %>
 <% mc_search_id = "ticket_search_#{mc_jid}" %>
 <% mc_list_id = "ticket-list-#{mc_jid}" %>
 <% mc_ac_id = "ticket-autocomplete-#{mc_jid}" %>
 <% mc_ac_list_id = "ticket-autocomplete-list-#{mc_jid}" %>
-<%# Q09: Die Adressen der Such-Endpunkte kommen von den Routen-Helfern (beruecksichtigen relative_url_root) und
-    werden als data-Attribute an den Block gehaengt; das Skript baut keine festen Pfade mehr. %>
-<div id="mc-move-<%= mc_jid %>" style="margin-top: 15px; padding: 10px; border-top: 1px solid #e0e0e0; background: #fafafa;"
-     data-mc-check-url="<%= move_comments_search_check_issue_project_path %>"
-     data-mc-search-url="<%= move_comments_search_issues_path %>">
-  <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-    <strong><%=h t('label_move_to_issue') %></strong>
-    <%= text_field_tag :new_issue_id, '', :id => mc_field_id, :placeholder => t('placeholder_move_comments_issue_id'), :style => 'width: 80px; padding: 3px;' %>
-    <% if defined?(enable_ticket_search) && enable_ticket_search %>
-      <%= text_field_tag :ticket_search, '', :id => mc_search_id, :placeholder => t('placeholder_search_tickets'),
-                         :style => 'width: 260px; padding: 3px; font-size: 12px;',
-                         :autocomplete => 'off' %>
-      <div id="<%= mc_ac_id %>" style="position: relative;">
-        <div id="<%= mc_ac_list_id %>" style="position: absolute; background: white; border: 1px solid #ddd; width: 260px; max-height: 180px; overflow-y: auto; z-index: 9999; display: none; pointer-events: none;"></div>
+<% mc_search = defined?(enable_ticket_search) && enable_ticket_search %>
+<% mc_data = {
+     mc_check_url: move_comments_search_check_issue_project_path,
+     mc_search_url: (move_comments_search_issues_path if mc_search),
+     mc_origin_project_id: origin_project_id.to_i,
+     mc_origin_project_name: origin_project_name.to_s,
+     mc_labels: {
+       warning_title: t('label_cross_project_warning'),
+       warning_text: t('text_cross_project_warning'),
+       cancel: t('button_cancel_move'),
+       ok: t('button_confirm_move')
+     }
+   } %>
+<%= content_tag :div, :id => "mc-move-#{mc_jid}", :class => 'mc-move', :data => mc_data do %>
+  <div class="mc-move-row">
+    <%= label_tag mc_field_id, t('label_move_to_issue'), :class => 'mc-move-title' %>
+    <%= text_field_tag :new_issue_id, '', :id => mc_field_id, :class => 'mc-issue-id',
+                       :placeholder => t('placeholder_move_comments_issue_id') %>
+    <% if mc_search %>
+      <%= label_tag mc_search_id, t('placeholder_search_tickets'), :class => 'hidden-for-sighted' %>
+      <%= text_field_tag :ticket_search, '', :id => mc_search_id, :class => 'mc-search-input',
+                         :placeholder => t('placeholder_search_tickets'),
+                         :autocomplete => 'off',
+                         :role => 'combobox', 'aria-autocomplete' => 'list', 'aria-expanded' => 'false',
+                         'aria-controls' => mc_ac_list_id %>
+      <div id="<%= mc_ac_id %>" class="mc-autocomplete">
+        <div id="<%= mc_ac_list_id %>" class="mc-suggestions" role="listbox"
+             aria-label="<%= t('placeholder_search_tickets') %>" hidden></div>
       </div>
     <% end %>
   </div>
 
   <% if defined?(show_user_tickets) && show_user_tickets && defined?(user_tickets) && user_tickets.any? %>
-    <div style="margin-top: 8px;">
-      <div id="<%= mc_list_id %>" style="max-height: 120px; overflow-y: auto; border: 1px solid #ddd; background: white;">
+    <div class="mc-ticket-block">
+      <div id="<%= mc_list_id %>" class="mc-ticket-list" role="listbox"
+           aria-label="<%= t('label_move_comments_own_tickets') %>">
         <% user_tickets.each do |ticket| %>
-          <div class="ticket-item" style="padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #f0f0f0; font-size: 12px;"
-               onclick="document.getElementById('<%= mc_field_id %>').value='<%= ticket[:id] %>';"
-               onmouseover="this.style.backgroundColor='#e6f3ff';"
-               onmouseout="this.style.backgroundColor='';">
-            <div style="font-weight: bold; color: #169;">#<%= ticket[:id] %></div>
-            <div style="color: #333; margin-top: 2px;"><%= truncate(ticket[:subject], :length => 45) %></div>
+          <div class="ticket-item mc-ticket-item mc-option" role="option" tabindex="0" aria-selected="false"
+               data-issue-id="<%= ticket[:id] %>">
+            <div class="mc-ticket-id">#<%= ticket[:id] %></div>
+            <div class="mc-ticket-subject"><%= truncate(ticket[:subject], :length => 45) %></div>
             <% if defined?(show_project_info) && show_project_info && ticket[:project] %>
-              <div style="color: #666; font-size: 10px; margin-top: 2px;"><%= ticket[:project] %></div>
+              <div class="mc-ticket-project"><%= ticket[:project] %></div>
             <% end %>
           </div>
         <% end %>
       </div>
-      <div style="font-size: 10px; color: #666; margin-top: 4px; text-align: center;">
+      <div class="mc-ticket-hint">
         <%=h t('text_click_to_select_ticket') %>
       </div>
     </div>
   <% end %>
-</div>
-
-<script>
-(function() {
-  var MC_BLOCK = document.getElementById(<%= "mc-move-#{mc_jid}".to_json.html_safe %>);
-  var MC_CHECK_URL = MC_BLOCK.getAttribute('data-mc-check-url');
-  var MC_SEARCH_URL = MC_BLOCK.getAttribute('data-mc-search-url');
-  var MC_FIELD_ID = <%= mc_field_id.to_json.html_safe %>;
-  var MC_SEARCH_ID = <%= mc_search_id.to_json.html_safe %>;
-  var MC_LIST_ID = <%= mc_ac_list_id.to_json.html_safe %>;
-  var MC_ORIGIN_PROJECT_ID = <%= origin_project_id.to_i %>;
-  var MC_ORIGIN_PROJECT_NAME = <%= origin_project_name.to_s.to_json.html_safe %>;
-  var MC_LABELS = {
-    warningTitle:  <%= t('label_cross_project_warning').to_json.html_safe %>,
-    warningText:   <%= t('text_cross_project_warning').to_json.html_safe %>,
-    cancelBtn:     <%= t('button_cancel_move').to_json.html_safe %>,
-    okBtn:         <%= t('button_confirm_move').to_json.html_safe %>
-  };
-
-  // ── Modal ────────────────────────────────────────────────────────────────
-  function ensureModal() {
-    var overlay = document.getElementById('mc-warn-overlay');
-    if (overlay) return overlay;
-
-    overlay = document.createElement('div');
-    overlay.id = 'mc-warn-overlay';
-    overlay.style.cssText = 'display:none;position:fixed;top:0;left:0;width:100%;height:100%;' +
-      'background:rgba(0,0,0,0.45);z-index:99998;align-items:center;justify-content:center;';
-
-    var box = document.createElement('div');
-    box.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:3px;padding:24px 28px 20px;' +
-      'max-width:440px;width:90%;box-shadow:0 4px 16px rgba(0,0,0,0.18);font-size:13px;font-family:inherit;';
-
-    var title = document.createElement('p');
-    title.id = 'mc-warn-title';
-    title.style.cssText = 'margin:0 0 10px 0;font-weight:bold;font-size:14px;color:#c00;';
-
-    var text = document.createElement('p');
-    text.id = 'mc-warn-text';
-    text.style.cssText = 'margin:0 0 18px 0;line-height:1.5;color:#333;';
-
-    var btnRow = document.createElement('div');
-    btnRow.style.cssText = 'text-align:right;';
-
-    var cancelBtn = document.createElement('button');
-    cancelBtn.id = 'mc-warn-cancel';
-    cancelBtn.type = 'button';
-    cancelBtn.style.cssText = 'margin-right:10px;padding:5px 16px;cursor:pointer;';
-
-    var okBtn = document.createElement('button');
-    okBtn.id = 'mc-warn-ok';
-    okBtn.type = 'button';
-    okBtn.style.cssText = 'padding:5px 16px;background:#c00;color:#fff;border:1px solid #a00;border-radius:2px;cursor:pointer;';
-
-    btnRow.appendChild(cancelBtn);
-    btnRow.appendChild(okBtn);
-    box.appendChild(title);
-    box.appendChild(text);
-    box.appendChild(btnRow);
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-    return overlay;
-  }
-
-  function showWarningModal(targetProjectName, targetIssueId, onConfirm, onCancel) {
-    var overlay = ensureModal();
-    var warningText = MC_LABELS.warningText
-      .replace('%{issue_id}', targetIssueId)
-      .replace('%{target_project}', targetProjectName)
-      .replace('%{source_project}', MC_ORIGIN_PROJECT_NAME);
-
-    document.getElementById('mc-warn-title').textContent = MC_LABELS.warningTitle;
-    document.getElementById('mc-warn-text').textContent = warningText;
-    document.getElementById('mc-warn-cancel').textContent = MC_LABELS.cancelBtn;
-    document.getElementById('mc-warn-ok').textContent = MC_LABELS.okBtn;
-
-    document.getElementById('mc-warn-cancel').onclick = function() {
-      overlay.style.display = 'none';
-      onCancel();
-    };
-    document.getElementById('mc-warn-ok').onclick = function() {
-      overlay.style.display = 'none';
-      onConfirm();
-    };
-
-    overlay.style.display = 'flex';
-  }
-
-  // ── Form-Submit-Interceptor ───────────────────────────────────────────────
-  var submittingAfterConfirmation = false;
-
-  function getIssueIdField() { return document.getElementById(MC_FIELD_ID); }
-  function getParentForm() {
-    var f = getIssueIdField();
-    return f ? f.closest('form') : null;
-  }
-
-  function proceedWithSubmit(form) {
-    submittingAfterConfirmation = true;
-    if (typeof form.requestSubmit === 'function') {
-      form.requestSubmit();
-    } else {
-      form.submit();
-    }
-  }
-
-  function checkProjectAndProceed(form) {
-    var field = getIssueIdField();
-    if (!field || !field.value.trim()) {
-      proceedWithSubmit(form);
-      return;
-    }
-    var issueId = field.value.trim();
-
-    fetch(MC_CHECK_URL + '?issue_id=' + encodeURIComponent(issueId), {
-      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-    })
-    .then(function(res) { return res.json(); })
-    .then(function(data) {
-      if (data.project_id && MC_ORIGIN_PROJECT_ID && String(data.project_id) !== String(MC_ORIGIN_PROJECT_ID)) {
-        showWarningModal(
-          data.project_name,
-          data.issue_id,
-          function() { proceedWithSubmit(form); },
-          function() { /* cancel – nothing to do */ }
-        );
-      } else {
-        proceedWithSubmit(form);
-      }
-    })
-    .catch(function() {
-      proceedWithSubmit(form);
-    });
-  }
-
-  function handleFormSubmit(e) {
-    var field = getIssueIdField();
-    if (!field || !field.value.trim()) return;
-
-    if (submittingAfterConfirmation) {
-      submittingAfterConfirmation = false;
-      return;
-    }
-
-    e.preventDefault();
-    if (e.stopPropagation) e.stopPropagation();
-    checkProjectAndProceed(e.currentTarget);
-  }
-
-  function initListeners() {
-    var form = getParentForm();
-    if (form && !form._mcSubmitListenerAdded) {
-      form.addEventListener('submit', handleFormSubmit);
-      form._mcSubmitListenerAdded = true;
-    }
-
-    var field = getIssueIdField();
-    if (field && !field._mcKeyListenerAdded) {
-      field.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          var f = getParentForm();
-          if (f) checkProjectAndProceed(f);
-        }
-      });
-      field._mcKeyListenerAdded = true;
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initListeners);
-  } else {
-    initListeners();
-  }
-
-  // ── Autocomplete ─────────────────────────────────────────────────────────
-  <% if defined?(enable_ticket_search) && enable_ticket_search %>
-  var autocompleteTickets = function(term) {
-    var list = document.getElementById(MC_LIST_ID);
-    if (!list) return;
-    var trimmed = (term || '').trim();
-    if (trimmed.length < 1) {
-      list.style.display = 'none';
-      list.style.pointerEvents = 'none';
-      list.innerHTML = '';
-      return;
-    }
-    var projectParam = MC_ORIGIN_PROJECT_ID ? ('&project_id=' + MC_ORIGIN_PROJECT_ID) : '';
-    fetch(MC_SEARCH_URL + '?term=' + encodeURIComponent(trimmed) + projectParam, {
-      headers: { 'Accept': 'application/json' }
-    })
-    .then(function(res) { if (!res.ok) throw new Error(); return res.json(); })
-    .then(function(data) {
-      list.innerHTML = '';
-      data.forEach(function(item) {
-        var row = document.createElement('div');
-        row.style.cssText = 'padding:4px 8px;cursor:pointer;border-bottom:1px solid #f0f0f0;';
-        var project = item.project ? (' — ' + item.project) : '';
-        row.textContent = '#' + item.id + ' ' + (item.subject || '') + project;
-        row.onclick = function() {
-          document.getElementById(MC_FIELD_ID).value = item.id;
-          list.style.display = 'none';
-          list.innerHTML = '';
-        };
-        row.onmouseover = function() { row.style.backgroundColor = '#e6f3ff'; };
-        row.onmouseout  = function() { row.style.backgroundColor = ''; };
-        list.appendChild(row);
-      });
-      list.style.display = data.length ? 'block' : 'none';
-      list.style.pointerEvents = data.length ? 'auto' : 'none';
-    })
-    .catch(function() {
-      list.style.display = 'none';
-      list.style.pointerEvents = 'none';
-      list.innerHTML = '';
-    });
-  };
-
-  var searchField = document.getElementById(MC_SEARCH_ID);
-  if (searchField) {
-    searchField.addEventListener('input', function() { autocompleteTickets(searchField.value); });
-  }
-
-  document.addEventListener('click', function(e) {
-    var list = document.getElementById(MC_LIST_ID);
-    var input = document.getElementById(MC_SEARCH_ID);
-    if (!list) return;
-    if (!list.contains(e.target) && !(input && input.contains(e.target))) {
-      list.style.display = 'none';
-      list.style.pointerEvents = 'none';
-      list.innerHTML = '';
-    }
-  });
-  <% end %>
-})();
-</script>
+<% end %>

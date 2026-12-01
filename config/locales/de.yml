@@ -23,3 +23,4 @@ de:
   button_cancel_move: "Abbrechen"
   button_confirm_move: "Trotzdem verschieben"
   placeholder_move_comments_issue_id: "ID..."
+  label_move_comments_own_tickets: "Ihre Tickets mit Kommentaren"

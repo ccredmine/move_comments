@@ -23,3 +23,4 @@ fr:
   button_cancel_move: "Annuler"
   button_confirm_move: "Déplacer quand même"
   placeholder_move_comments_issue_id: "ID..."
+  label_move_comments_own_tickets: "Vos tickets avec commentaires"

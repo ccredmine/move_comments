@@ -23,3 +23,4 @@ en:
   button_cancel_move: "Cancel"
   button_confirm_move: "Move anyway"
   placeholder_move_comments_issue_id: "ID..."
+  label_move_comments_own_tickets: "Your issues with comments"

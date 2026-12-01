@@ -51,7 +51,8 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_equal 'new_issue_id', field['name']
     assert_equal 'text', field['type']
     assert_equal 'ID...', field['placeholder']
-    assert_includes field['style'], 'width: 80px'
+    assert_includes field['class'], 'mc-issue-id' # Q12: Breite ueber CSS-Klasse statt Inline-Style
+    assert_nil field['style']
     assert_includes doc.text, 'Move comment to another issue'
 
     assert_operator @html.index(%(id="#{field_id}")), :<, @html.index('type="submit"')
@@ -60,16 +61,41 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_nil doc.at_css('[id^="ticket-autocomplete-list"]')
     assert_nil static_list(doc)
     assert_not_includes @html, 'autocompleteTickets'
+    assert_nil doc.at_css('.mc-move script'), 'Q12: kein Inline-Skript mehr im Block'
+    assert_nil doc.at_css('.mc-move [style]'), 'Q12: keine Inline-Styles im Block'
+  end
+
+  test 'Q12 F05 Das Feld hat ein verknuepftes label (for), die Ueberschrift ist das label' do
+    mc_settings('enable_ticket_search' => '1')
+    doc = edit_form(mc_journal(Issue.find(1), "#{P} Label"))
+    label = doc.at_css("label[for='#{field_id}']")
+    assert label, 'label fuer das Ticket-Nr.-Feld fehlt'
+    assert_includes label.text, 'Move comment to another issue'
+    search_label = doc.at_css("label[for='ticket_search_#{@journal_id}']")
+    assert search_label, 'label fuer das Suchfeld fehlt'
+    assert_equal 'Search tickets...', search_label.text.strip
   end
 
   test 'F05 Das Formular kennt Quellprojekt-ID und -Namen fuer die Projektpruefung' do
     journal = mc_journal(Issue.find(1), "#{P} Projekt")
     edit_form(journal)
-    assert_includes @html, 'var MC_ORIGIN_PROJECT_ID = 1;'
-    assert_includes @html, 'var MC_ORIGIN_PROJECT_NAME = "eCookbook";'
-    assert_includes @html, 'data-mc-check-url="/move_comments_search/check_issue_project"'
-    assert_includes @html, "MC_CHECK_URL + '?issue_id='"
-    assert_includes @html, 'mc-warn-overlay'
+    block = Nokogiri::HTML::DocumentFragment.parse(@html).at_css("#mc-move-#{@journal_id}")
+    assert_equal '1', block['data-mc-origin-project-id']
+    assert_equal 'eCookbook', block['data-mc-origin-project-name']
+    assert_equal '/move_comments_search/check_issue_project', block['data-mc-check-url']
+    # Q12: Beschriftungen des Warndialogs als JSON im data-Attribut (der Dialog selbst entsteht im Asset-Skript)
+    labels = JSON.parse(block['data-mc-labels'])
+    assert_equal %w[cancel ok warning_text warning_title], labels.keys.sort
+    assert_equal 'Different project', labels['warning_title']
+    assert_includes labels['warning_text'], '%{target_project}'
+  end
+
+  test 'Q12 Die Beschriftungen des Warndialogs folgen der Sprache des Bearbeiters' do
+    User.find(2).update_column(:language, 'de')
+    doc = edit_form(mc_journal(Issue.find(1), "#{P} deutsche Beschriftung"))
+    labels = JSON.parse(doc.at_css("#mc-move-#{@journal_id}")['data-mc-labels'])
+    assert_equal 'Anderes Projekt', labels['warning_title']
+    assert_equal 'Abbrechen', labels['cancel']
   end
 
   test 'Q09 Die Adressen der Such-Endpunkte stehen als data-Attribute am Block und kommen von den Routen-Helfern' do
@@ -80,6 +106,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_equal '/move_comments_search/check_issue_project', block['data-mc-check-url']
     assert_equal '/move_comments_search/issues', block['data-mc-search-url']
     assert_not_includes @html, "fetch('/move_comments_search"
+    assert_nil block.at_css('script')
   end
 
   test 'F05 Die deutsche Oberflaeche zeigt die deutsche Ueberschrift' do
@@ -123,17 +150,20 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert search
     assert_equal 'Search tickets...', search['placeholder']
     assert_equal 'off', search['autocomplete']
-    assert_nil search['oninput'] # Q08: kein globales autocompleteTickets mehr, Listener am eigenen Feld
-    assert_includes search['style'], 'width: 260px'
+    assert_nil search['oninput'] # Q08: kein globales autocompleteTickets mehr
+    assert_includes search['class'], 'mc-search-input' # Q12: Breite ueber CSS-Klasse
+    # Q12: Combobox-Rollen fuer Hilfstechnik
+    assert_equal 'combobox', search['role']
+    assert_equal 'list', search['aria-autocomplete']
+    assert_equal "ticket-autocomplete-list-#{@journal_id}", search['aria-controls']
 
     list = doc.at_css("#ticket-autocomplete-list-#{@journal_id}")
     assert list
-    assert_includes list['style'], 'display: none'
-    assert_includes list['style'], 'pointer-events: none'
-    assert_includes list['style'], 'z-index: 9999'
+    assert_not_nil list['hidden'], 'die Trefferliste ist anfangs verborgen'
+    assert_equal 'listbox', list['role']
+    assert_includes list['class'], 'mc-suggestions'
     assert_not_includes @html, 'window.autocompleteTickets'
     assert_includes @html, 'data-mc-search-url="/move_comments_search/issues"'
-    assert_includes @html, "MC_SEARCH_URL + '?term='"
   end
 
   test 'F07 Mit enable_ticket_search=0 fehlen Feld, Container und Skript' do
@@ -157,7 +187,12 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert row
     assert_equal 45, row.css('div')[1].text.length # truncate auf 45 Zeichen
     assert row.css('div')[1].text.end_with?('...')
-    assert_includes row['onclick'], "document.getElementById('#{field_id}').value='#{long.id}'"
+    # Q12: kein onclick mehr; Auswahl ueber data-issue-id und das Asset-Skript, per Tastatur erreichbar
+    assert_nil row['onclick']
+    assert_equal long.id.to_s, row['data-issue-id']
+    assert_equal '0', row['tabindex']
+    assert_equal 'option', row['role']
+    assert_equal 'listbox', static_list(doc)['role']
   end
 
   test 'F17 Mit show_user_tickets=0 (Vorgabe) oder leerer Auswahl keine Liste und kein Hinweis' do
@@ -231,15 +266,14 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   test 'F19 Mit show_project_info=1 steht der Projektname in der Ticketliste, sonst nicht' do
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '1')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} mit Projekt"))
-    info = doc.css('.ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') }
+    info = doc.css('.ticket-item .mc-ticket-project')
     assert_not_empty info
     assert(info.all? { |d| d.text == 'eCookbook' })
-    assert_includes info.first['style'], '#666'
 
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '0')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} ohne Projekt"))
     assert static_list(doc)
-    assert_empty(doc.css('.ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') })
+    assert_empty doc.css('.ticket-item .mc-ticket-project')
   end
 
   # ---- Q08 ------------------------------------------------------------------------------
