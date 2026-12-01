@@ -246,7 +246,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     return false unless issue.notes_addable?(user)
     return true unless RedmineMoveComments::Settings.bool('require_private_note_permission_on_move')
 
-    !journal&.private_notes? || user.allowed_to?(:set_notes_private, issue.project)
+    !journal&.private_notes? || RedmineBase::Access.allowed?(user, :set_notes_private, issue.project)
   end
 
   # --- Verschieben ---------------------------------------------------------------------------------

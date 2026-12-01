@@ -6,9 +6,9 @@
 /* Die wenigen Variablen des Plugins. Sie stehen auf :where(:root) (Spezifitaet 0, TH4); ein Theme kann sie
    ueberschreiben. Die Werte spiegeln den Kern (RS/app/assets/stylesheets/application.css) und stehen nur hier. */
 :where(:root) {
-  --mc-border: #d0d7de;   /* Kern: .box, Zeile 591 */
+  --mc-border: var(--rds-border-core);   /* Kern: .box, Zeile 591; Token der Basis (#d0d7de) */
   --mc-surface: #f9fafb;  /* Kern: .box Hintergrund */
-  --mc-bg: #fff;          /* Kern: Hintergrund von Listen und Dialogen */
+  --mc-bg: var(--rds-surface);          /* Kern: Hintergrund von Listen und Dialogen; Token der Basis (#fff) */
   --mc-hover: #ffffdd;    /* Kern: Zeile unter dem Zeiger, Zeilen 507-508 */
   --mc-link: #169;        /* Kern: Linkfarbe, Kontrast zu --mc-hover und --mc-bg ueber 5:1 */
   --mc-backdrop: rgba(0, 0, 0, 0.45); /* Abdunkelung hinter dem Dialog */

@@ -1,9 +1,17 @@
 ---
-title: "Move Comments – Ziehen in Untertickets, Rechteprüfung am Ziel, Hooks für Nachbar-Plugins, neue Einstellungen"
-version: "0.4.0"
+title: "Move Comments – Anschluss an das Basis-Plugin ccredmine_base (Pflicht-Abhängigkeit)"
+version: "0.5.0"
 ---
 
-# Move Comments
+# Move Comments 0.5.0
+
+Dieses Plugin braucht ab dieser Version das Basis-Plugin `ccredmine_base` (Version 1.0.0 oder höher). Die Basis muss **vor** diesem Plugin installiert sein; fehlt sie, startet Redmine nicht und meldet „redmine_move_comments plugin requires the ccredmine_base plugin“ (Redmine::PluginRequirementError). Für Anwender ändert sich sonst nichts: Das Verschieben, das Ziehen auf Untertickets, die Einstellungen, die Adressen und die Hooks für Nachbar-Plugins verhalten sich wie in 0.4.0.
+
+## Geändert
+- **Abhängigkeit:** `ccredmine_base` ist Pflicht. Reihenfolge beim Ausrollen: erst `ccredmine_base`, dann die übrigen Plugins der Kette. Die Basis kann beim Zurücknehmen dieses Plugins stehen bleiben.
+- **Technisch:** Log, Zugriff auf die eigenen Einstellungen, die Prüfung auf das Recht „Notizen als privat markieren“ im Zielprojekt, die Prüfung, ob journal_navigator installiert ist, das CSRF-Token der Ziehen-Oberfläche und mehrere Farbwerte der Ziehen-Oberfläche kommen aus der Basis. Einzige sichtbare Folge: Das Log maskiert Werte hinter Schlüsselwörtern wie „password“ oder „token“ und entfernt Zeilenumbrüche aus den Meldungen.
+
+# Move Comments 0.4.0
 
 Das Verschieben von Kommentaren prüft jetzt die Rechte am Zielticket und läuft ganz oder gar nicht. Beim Verschieben von Mails und privaten Kommentaren verhält sich das Plugin weiterhin wie bisher; die strengeren Varianten lassen sich in zwei neuen Einstellungen einschalten. Das Ziehen eines Kommentars auf ein Unterticket, bisher Teil von journal_navigator, gehört jetzt zu diesem Plugin. Sie finden alles wie bisher beim Bearbeiten eines Kommentars; das Ziehen steht auf Ticketseiten mit Untertickets bereit (Einstellung „Ziehen in Untertickets aktivieren“).
 

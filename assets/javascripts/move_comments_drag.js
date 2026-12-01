@@ -139,9 +139,9 @@
     return words.slice(0, count).join(' ') + ' …';
   }
 
+  // Das CSRF-Token liefert die Basis (rb_request.js, ueber den Head-Hook geladen).
   function csrfToken() {
-    var meta = document.querySelector('meta[name=csrf-token]');
-    return meta ? meta.content : '';
+    return window.RedmineBase.csrfToken();
   }
 
   function readStoredMode() {

@@ -7,10 +7,16 @@ Plugin-ID: `redmine_move_comments` · Version: siehe `lib/redmine_move_comments.
 ## Voraussetzungen
 
 - Redmine 6.0.0 oder höher (getestet mit 6.1.x), Ruby 3.4, MariaDB.
-- Ein Basis-Plugin ist nicht erforderlich; das Plugin hat keine eigenen Gems und keine Tabellen.
+- Das Basis-Plugin `ccredmine_base` (Version 1.0.0 oder höher) ist Pflicht, siehe Abschnitt „Abhängigkeiten“. Das Plugin hat keine eigenen Gems und keine Tabellen.
 - Optional: `redmine_sendmail` (neuer Stand mit `RedmineSendmail::Hooks::MoveHook`). Er hängt die Zeilen des Versandprotokolls beim Verschieben um. Ein älterer sendmail verliert sie; `redmine_move_comments` schreibt dann eine Warnung ins Log (siehe Mischbetrieb).
 - Optional: `redmine_mail_handler`. Er hängt die Marker-Zeile „kam per E-Mail“ um und ruft das Verschieben in seiner Verteiler-Ansicht und in den Automatismen auf. Ein älterer mail_handler ohne das Partial `issues/_mail_handler_info` wird über einen Kompat-Pfad bedient.
 - Optional: `redmine_journal_navigator`. Er ist nicht nötig; sein Wert der Einstellung `subticket_move_enabled` dient nur als Rückfall (siehe Einstellungen).
+
+## Abhängigkeiten
+
+- **`ccredmine_base` (Pflicht, ab Version 0.5.0):** Die Basis muss installiert sein, bevor dieses Plugin installiert wird. Fehlt sie, startet Redmine nicht: `init.rb` verlangt sie als erste Zeile des Registrierblocks (`requires_redmine_plugin :ccredmine_base, version_or_higher: '1.0.0'`), Redmine bricht mit `Redmine::PluginRequirementError` ab und nennt `ccredmine_base`. Die Basis liefert Log, Einstellungs-Leser, Zugriffsprüfung, Verfügbarkeitsprüfung, sichere Hook-Listener, `tokens.css` und `rb_request.js` (CSRF-Token).
+- Die Plugin-ID der Basis sortiert vor allen `redmine_*`-Verzeichnissen; Redmine lädt sie deshalb zuerst.
+- Optionale Nachbarn stehen unter Voraussetzungen.
 
 ## Installation
 
@@ -20,11 +26,11 @@ Plugin-ID: `redmine_move_comments` · Version: siehe `lib/redmine_move_comments.
 3. Redmine neu starten.
 4. Administration → Plugins → Redmine Move Comments plugin → Konfigurieren: gewünschte Funktionen einschalten (siehe Einstellungen).
 
-Reihenfolge beim Ausrollen der Plugin-Kette: erst `redmine_mail_handler`, dann `redmine_sendmail`, dann `redmine_move_comments`, zuletzt `redmine_journal_navigator`.
+Reihenfolge beim Ausrollen der Plugin-Kette: zuerst `ccredmine_base`, dann `redmine_mail_handler`, dann `redmine_sendmail`, dann `redmine_move_comments`, zuletzt `redmine_journal_navigator`.
 
 ## Rücknahme
 
-Verzeichnis `plugins/redmine_move_comments` entfernen und Redmine neu starten. Das Plugin legt keine Tabellen an; seine Einstellungen (`Setting.plugin_redmine_move_comments`) bleiben in der Tabelle `settings` stehen und schaden nicht.
+Verzeichnis `plugins/redmine_move_comments` entfernen und Redmine neu starten. Die Basis `ccredmine_base` kann stehen bleiben; sie hängt nicht von diesem Plugin ab. Das Plugin legt keine Tabellen an; seine Einstellungen (`Setting.plugin_redmine_move_comments`) bleiben in der Tabelle `settings` stehen und schaden nicht.
 
 ## Funktionen
 

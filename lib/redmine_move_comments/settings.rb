@@ -40,8 +40,9 @@ module RedmineMoveComments
       raw.dup
     end
 
+    # Der gespeicherte Wert eines Schluessels; nil, wenn er fehlt (kein Vorgabewert, siehe oben).
     def [](key)
-      all[key.to_s]
+      RedmineBase::Settings.read(:redmine_move_comments, key.to_s, nil)
     end
 
     # '1' und 'true' gelten als an, alles andere (auch fehlend) als aus.
@@ -54,7 +55,7 @@ module RedmineMoveComments
     # von Setting.plugin_redmine_journal_navigator['subticket_move_enabled'] gelesen (nur lesen, nie schreiben),
     # solange dieses Plugin installiert ist; sonst ist die Funktion aus.
     def subticket_move_enabled?
-      own = raw[SUBTICKET_MOVE_KEY]
+      own = self[SUBTICKET_MOVE_KEY]
       return truthy?(own) unless own.to_s.strip.empty?
 
       truthy?(legacy_raw[SUBTICKET_MOVE_KEY])
@@ -63,7 +64,7 @@ module RedmineMoveComments
     # Die gespeicherten Werte des Plugins journal_navigator (alter Ort der Einstellung); leer, wenn das Plugin fehlt
     # oder der Zugriff scheitert. Wird nur gelesen.
     def legacy_raw
-      return {} unless Redmine::Plugin.installed?(LEGACY_PLUGIN_ID)
+      return {} unless RedmineBase::Plugins.available?(LEGACY_PLUGIN_ID)
 
       value = Setting.plugin_redmine_journal_navigator
       value.respond_to?(:to_h) ? value.to_h : {}

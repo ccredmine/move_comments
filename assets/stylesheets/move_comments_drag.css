@@ -4,23 +4,26 @@
    Zusatzklassen. Die Variablen stehen auf :where(:root) (Spezifitaet 0, TH4); ein Theme kann sie ueberschreiben.
    Einzige Animation sind kurze Uebergaenge (Dock, Griff, Ausblenden); mit prefers-reduced-motion entfallen sie.
    Hinweis: Die Klasse jn-move-active am body gehoert zum Vertrag mit journal_navigator (journal_collapse.js) und
-   steht deshalb unveraendert im Selektor des Docks. */
+   steht deshalb unveraendert im Selektor des Docks.
+   Basis-Anschluss: Wo der Wert mit einem Token der Basis (ccredmine_base, tokens.css) uebereinstimmt, verweist die
+   Variable auf --rds-*; die Plugin-Variablen bleiben als Anschlusspunkt fuer Themes. Eigen bleiben --mc-drag-accent
+   (#507aaa, Theme-Blau; der Akzent der Basis ist #45699b), -z und die beiden Zeiten. */
 
 :where(:root) {
   --mc-drag-accent: #507aaa;
-  --mc-drag-accent-deep: #3d6f99;
-  --mc-drag-accent-text: #2d5c9e;
-  --mc-drag-accent-bg: #e8f0f9;
-  --mc-drag-focus: #169;
-  --mc-drag-focus-ring: rgba(17, 102, 153, 0.25);
-  --mc-drag-over-bg: #e3f1ff;
-  --mc-drag-done-bg: #dff5e6;
-  --mc-drag-surface: #fff;
-  --mc-drag-text: #333;
-  --mc-drag-text-muted: #666;
-  --mc-drag-border: #ccc;
-  --mc-drag-text-inverse: #fff;
-  --mc-drag-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --mc-drag-accent-deep: var(--rds-accent-deep);
+  --mc-drag-accent-text: var(--rds-accent-text);
+  --mc-drag-accent-bg: var(--rds-accent-bg);
+  --mc-drag-focus: var(--rds-focus);
+  --mc-drag-focus-ring: var(--rds-focus-ring);
+  --mc-drag-over-bg: var(--rds-drop-ok-bg);
+  --mc-drag-done-bg: var(--rds-flash);
+  --mc-drag-surface: var(--rds-surface);
+  --mc-drag-text: var(--rds-text);
+  --mc-drag-text-muted: var(--rds-text-3);
+  --mc-drag-border: var(--rds-border);
+  --mc-drag-text-inverse: var(--rds-text-inverse);
+  --mc-drag-shadow: var(--rds-shadow-toast);
   --mc-drag-z: 100;
   --mc-drag-speed: 120ms;
   --mc-drag-speed-slow: 250ms;
