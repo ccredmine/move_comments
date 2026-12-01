@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Verschiebe-Hooks ohne Controller (F42: Aufruf aus fremdem Code):

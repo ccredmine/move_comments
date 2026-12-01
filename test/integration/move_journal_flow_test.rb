@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Gesamtablaufs ueber echte Routen mit Anmeldung (F25), der Kern-Nebenwirkungen

@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Verschiebens ueber die Kern-Aktion PUT /journals/:id
@@ -117,7 +118,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_equal @source.id, Journal.find(journal.id).journalized_id
     assert_empty mc_moved_journals(private_issue, "#{P} in fremdes Projekt neu")
     # dieselbe Meldung wie bei einer unbekannten ID (kein Hinweis, ob das Ticket existiert)
-    assert_wrong_target_flash("#{private_issue.id}")
+    assert_wrong_target_flash(private_issue.id.to_s)
     assert_empty MoveCommentsTestRecorder.calls
   end
 
@@ -131,7 +132,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_no_difference 'Journal.count' do
       update(journal, "#{P} ohne Notizrecht", new_issue_id: @target.id)
     end
-    assert_wrong_target_flash("#{@target.id}")
+    assert_wrong_target_flash(@target.id.to_s)
   end
 
   test 'F33 Das Quellticket wird vom Kern geprueft: ohne Recht 403, nichts wird verschoben' do
@@ -162,7 +163,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
       update(journal, "#{P} Selbstverschiebung neu", new_issue_id: @source.id)
     end
     assert_response :success
-    assert_wrong_target_flash("#{@source.id}")
+    assert_wrong_target_flash(@source.id.to_s)
     moved = mc_moved_journals(@source, "#{P} Selbstverschiebung neu")
     assert_equal [journal.id], moved.map(&:id)
     assert_empty MoveCommentsTestRecorder.calls
@@ -231,7 +232,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
       assert_no_difference 'Journal.count' do
         update(journal, "#{P} Formate", new_issue_id: bad)
       end
-      assert_wrong_target_flash("#{CGI.escapeHTML(bad)}")
+      assert_wrong_target_flash(CGI.escapeHTML(bad))
     end
   end
 
@@ -253,7 +254,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     end
     assert_response :success
     assert_equal '', Journal.find(journal.id).notes.to_s
-    assert_wrong_target_flash("#{@target.id}")
+    assert_wrong_target_flash(@target.id.to_s)
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
     # Q27: der Kommentar ist weg, der Hinweis weicht auf den Verlauf (#history) aus
     assert_includes response.body, "$('#history')"

@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests des Formular-Hooks im Bearbeiten-Formular eines Kommentars
@@ -191,7 +192,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
 
   test 'F17 Mit show_user_tickets=1 erscheint die Ticketliste mit ID, Betreff und Hinweis' do
     mc_settings('show_user_tickets' => '1')
-    long = Issue.generate!(project_id: 1, subject: "#{P} " + 'x' * 80)
+    long = Issue.generate!(project_id: 1, subject: "#{P} " + ('x' * 80))
     mc_journal(long, "#{P} Kommentar lang")
     doc = edit_form(mc_journal(Issue.find(1), "#{P} Liste"))
 

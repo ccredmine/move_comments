@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests Registrierung, Vorgabewerte, Hook-Vertrag und Lokalisierung
@@ -45,7 +46,7 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
 
   test 'F42 Vertrag: Listener MoveCommentsHooks haengt am Hook controller_journals_edit_post' do
     listeners = Redmine::Hook.hook_listeners(:controller_journals_edit_post)
-    assert(listeners.any? { |l| l.class.name == 'MoveCommentsHooks' })
+    assert(listeners.any? { |l| l.instance_of?(::MoveCommentsHooks) })
     assert_kind_of Redmine::Hook::Listener, mc_listener
     assert_not_kind_of Redmine::Hook::ViewListener, mc_listener
   end

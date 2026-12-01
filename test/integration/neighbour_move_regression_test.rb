@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # P02 Regressionstest: Das Verschieben haelt die Daten der Nachbar-Plugins zusammen, auch nach den

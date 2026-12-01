@@ -83,7 +83,7 @@ module MoveCommentsTestSupport
 
   # Der Hook des Plugins ist ein Listener; direkter Aufruf wie im Kern (ohne Controller).
   def mc_listener
-    Redmine::Hook.hook_listeners(:controller_journals_edit_post).find { |l| l.class.name == 'MoveCommentsHooks' }
+    Redmine::Hook.hook_listeners(:controller_journals_edit_post).find { |l| l.instance_of?(::MoveCommentsHooks) }
   end
 
   # Antworten auf Bearbeiten-Anfragen sind JavaScript mit eingebettetem, escaptem HTML;

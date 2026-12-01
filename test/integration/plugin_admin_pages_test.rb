@@ -1,10 +1,11 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests der Administrationsseiten: Plugin-Liste (F01), Einstellungsseite (F02)
 # und Speichern der Einstellungen (F03).
 class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
-  SETTINGS_PATH = '/settings/plugin/redmine_move_comments'.freeze
+  SETTINGS_PATH = '/settings/plugin/redmine_move_comments'
   ORDER = %w[show_user_tickets enable_ticket_search redirect_after_move
              show_owned_tickets show_commented_tickets show_project_info].freeze
 

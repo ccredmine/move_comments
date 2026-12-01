@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Tests der Such-Endpunkte (F10 bis F16). Die Routen stehen seit der Korrektur Q10/Q24 in

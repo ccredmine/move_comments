@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require File.expand_path('../test_helper', __dir__)
 
 # Q10/Q24 (behoben): Die Routen /move_comments_search/* stehen in config/routes.rb des Plugins und sind

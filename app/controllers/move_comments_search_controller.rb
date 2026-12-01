@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 class MoveCommentsSearchController < ApplicationController
   before_action :require_login
 
@@ -10,10 +11,10 @@ class MoveCommentsSearchController < ApplicationController
     query = Issue.visible(User.current)
     query = query.where(project_id: project_id) if project_id.present?
 
-    if term.start_with?('#') && term[1..-1].to_s =~ /^\d+$/
-      id_num = term[1..-1].to_i
+    if term.start_with?('#') && term[1..].to_s =~ /^\d+$/
+      id_num = term[1..].to_i
       query = query.where(id: id_num)
-    elsif term =~ /^\d+$/
+    elsif /^\d+$/.match?(term)
       query = query.where(id: term.to_i)
     else
       query = query.where("LOWER(#{Issue.table_name}.subject) LIKE LOWER(?)", "%#{term}%")
