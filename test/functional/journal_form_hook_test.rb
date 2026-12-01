@@ -89,7 +89,8 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     labels = JSON.parse(block['data-mc-labels'])
     assert_equal %w[cancel ok warning_text warning_title], labels.keys.sort
     assert_equal 'Different project', labels['warning_title']
-    assert_includes labels['warning_text'], '%<target_project>s'
+    # Der I18n-Platzhalter bleibt unaufgeloest, das Skript setzt ihn ein
+    assert_includes labels['warning_text'], '%{target_project}' # rubocop:disable Style/FormatStringToken
   end
 
   test 'Q12 Die Beschriftungen des Warndialogs folgen der Sprache des Bearbeiters' do

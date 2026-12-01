@@ -449,7 +449,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     created = Journal.where('id > ?', max_id).to_a
     assert_equal [notes], created.map(&:notes)
     if captured
-      lines = log.lines.select { |l| l.include?('[redmine_move_comments]') }
+      lines = log.lines.select { |l| l.start_with?(RedmineMoveComments::LOG_PREFIX) }
       assert_equal 1, lines.size, lines.inspect
       assert_equal "[redmine_move_comments] Journal ##{old_id} of issue ##{ISSUE_SOURCE} moved to issue ##{ISSUE_TARGET} " \
                    "as journal ##{created.first.id} by user #2", lines.first.strip
@@ -518,7 +518,7 @@ class MoveCommentsHooksTest < MoveCommentsUnitTestCase
     assert_not_nil Journal.find_by(id: journal.id)
     assert_empty MoveCommentsTestRecorder.calls
     if captured
-      lines = log.lines.select { |l| l.include?('[redmine_move_comments]') }
+      lines = log.lines.select { |l| l.start_with?(RedmineMoveComments::LOG_PREFIX) }
       assert_equal 1, lines.size, lines.inspect
       assert_includes lines.first, "Journal ##{journal.id} was not moved to issue ##{ISSUE_TARGET}"
     end
