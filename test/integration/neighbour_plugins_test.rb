@@ -150,13 +150,30 @@ class NeighbourPluginsTest < MoveCommentsIntegrationTestCase
     assert_equal 1, MoveCommentsTestRecorder.calls.size
   end
 
-  # ---- F44(a): Fallback-Partial fuer die Ticketseite --------------------------------------------
+  # ---- F44(a) / K5a: Partial issues/_mail_handler_info gehoert jetzt dem mail_handler ------------------------
 
-  test 'F44(a) Mit mail_handler antwortet die Ticketseite mit 200 und enthaelt das leere versteckte Fallback-Div' do
+  def mail_handler_partial?
+    plugin = Redmine::Plugin.find(:redmine_mail_handler)
+    File.exist?(File.join(plugin.directory.to_s, 'app/views/issues/_mail_handler_info.html.erb'))
+  end
+
+  test 'F44(a) Ticketseite antwortet mit 200: neuer mail_handler mit eigenem Partial ohne Kompat-Pfad, alter mit Kompat-Pfad' do
     need_mail_handler!
     log_user('jsmith', 'jsmith')
     get '/issues/1'
     assert_response :success
-    assert_includes response.body, '<div style="display:none"></div>'
+    assert_includes response.body, '<div class="hidden"></div>'
+    # Das Plugin selbst bringt das Partial nicht mehr mit (K5a); der Kompat-Pfad greift nur beim alten mail_handler.
+    assert_not File.exist?(File.join(File.expand_path('../..', __dir__), 'app/views/issues/_mail_handler_info.html.erb'))
+    assert_equal !mail_handler_partial?, RedmineMoveComments::MailHandlerCompat.active?,
+                 'Kompat-Pfad darf nur aktiv sein, wenn der mail_handler das Partial nicht selbst mitbringt'
+  end
+
+  test 'F44(a) Ohne mail_handler antwortet die Ticketseite mit 200 und der Kompat-Pfad ist nicht aktiv' do
+    skip 'redmine_mail_handler ist installiert' if Redmine::Plugin.installed?(:redmine_mail_handler)
+    log_user('jsmith', 'jsmith')
+    get '/issues/1'
+    assert_response :success
+    assert_not RedmineMoveComments::MailHandlerCompat.active?
   end
 end

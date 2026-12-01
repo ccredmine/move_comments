@@ -607,7 +607,7 @@ t('F43 Speichern ohne Ziel-ID: Kommentar wird nur bearbeitet, bleibt im Quelltic
 
 // ---- Sonstiges (F44, F45) -----------------------------------------------------------------------------------
 
-t('F44 Ticketseite und Bearbeiten-Formular laden ohne Fehler (Fallback-Dateien greifen, keine JavaScript-Fehler)', async (page, e) => {
+t('F44 Ticketseite und Bearbeiten-Formular laden ohne Fehler (Partial-Platzhalter vom mail_handler oder Kompat-Pfad, keine JavaScript-Fehler)', async (page, e) => {
   const f = await e.fixture('F44');
   const res = await page.goto(e.url(`/issues/${f.source}`), { waitUntil: 'domcontentloaded' });
   assert.equal(res.status(), 200);

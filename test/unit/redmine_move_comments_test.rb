@@ -77,8 +77,9 @@ class RedmineMoveCommentsTest < MoveCommentsUnitTestCase
     assert_equal ['5', 6], [journal.wrong_new_issue_id, journal.moved_to_issue_id]
   end
 
-  test 'Hooks.register meldet beide Listener-Klassen an' do
-    assert_equal [::MoveCommentsHooks, ::MoveCommentsViewHooks], RedmineMoveComments::Hooks.register
+  test 'Hooks.register meldet alle Listener-Klassen an' do
+    assert_equal [::MoveCommentsHooks, ::MoveCommentsViewHooks, RedmineMoveComments::Hooks::PluginsLoadedHook],
+                 RedmineMoveComments::Hooks.register
     assert(Redmine::Hook.hook_listeners(:view_layouts_base_html_head).any? { |l| l.instance_of?(::MoveCommentsViewHooks) })
   end
 
