@@ -5,16 +5,19 @@
    Einzige Animation sind kurze Uebergaenge (Dock, Griff, Ausblenden); mit prefers-reduced-motion entfallen sie.
    Hinweis: Die Klasse jn-move-active am body gehoert zum Vertrag mit journal_navigator (journal_collapse.js) und
    steht deshalb unveraendert im Selektor des Docks.
-   Basis-Anschluss: Wo der Wert mit einem Token der Basis (ccredmine_base, tokens.css) uebereinstimmt, verweist die
-   Variable auf --rds-*; die Plugin-Variablen bleiben als Anschlusspunkt fuer Themes. Eigen bleiben --mc-drag-accent
-   (#507aaa, Theme-Blau; der Akzent der Basis ist #45699b), -z und die beiden Zeiten. */
+   Basis-Anschluss: Wo der Wert mit einem Token der Basis (ccredmine_base, tokens.css) uebereinstimmt UND das Token
+   in keinem Theme-Block (body.theme-*) ueberschrieben wird, verweist die Variable auf --rds-*; die Plugin-Variablen
+   bleiben als Anschlusspunkt fuer Themes. Eigen bleiben --mc-drag-accent (#507aaa, Theme-Blau; der Akzent der Basis
+   ist #45699b), -z und die beiden Zeiten sowie --mc-drag-accent-deep (#3d6f99), -accent-text (#2d5c9e) und -focus
+   (#169): Die Basis setzt diese drei Tokens unter body.theme-classic auf andere Werte (#2a5a8a, #2a5a8a, #467aa7);
+   eine Ersetzung haette dort die sichtbare Farbe geaendert. */
 
 :where(:root) {
   --mc-drag-accent: #507aaa;
-  --mc-drag-accent-deep: var(--rds-accent-deep);
-  --mc-drag-accent-text: var(--rds-accent-text);
+  --mc-drag-accent-deep: #3d6f99;
+  --mc-drag-accent-text: #2d5c9e;
   --mc-drag-accent-bg: var(--rds-accent-bg);
-  --mc-drag-focus: var(--rds-focus);
+  --mc-drag-focus: #169;
   --mc-drag-focus-ring: var(--rds-focus-ring);
   --mc-drag-over-bg: var(--rds-drop-ok-bg);
   --mc-drag-done-bg: var(--rds-flash);

@@ -64,4 +64,24 @@ class MoveCommentsBaseRequirementTest < MoveCommentsUnitTestCase
     ids = Redmine::Plugin.registered_plugins.keys.map(&:to_s) # Reihenfolge der Registrierung = Ladereihenfolge
     assert_operator ids.index('ccredmine_base'), :<, ids.index('redmine_move_comments')
   end
+
+  # Nachbesserung: Tokens, die die Basis unter body.theme-* ueberschreibt, aendern im Theme die Farbe; sie bleiben feste Werte.
+  test 'Akzent-tief, Akzent-Text und Fokus der Ziehen-Oberflaeche sind feste Werte, keine Tokens der Basis' do
+    css = File.read(File.join(PLUGIN_ROOT, 'assets/stylesheets/move_comments_drag.css'), encoding: 'UTF-8')
+    { '--mc-drag-accent-deep' => '#3d6f99', '--mc-drag-accent-text' => '#2d5c9e', '--mc-drag-focus' => '#169' }.each do |name, value|
+      assert_match(/^\s*#{Regexp.escape(name)}:\s*#{Regexp.escape(value)};/, css, "#{name} muss #{value} sein")
+      assert_no_match(/^\s*#{Regexp.escape(name)}:\s*var\(--rds-/, css, "#{name} darf kein Token der Basis sein")
+    end
+  end
+
+  test 'Kein Token der Basis, auf das die Plugin-Stylesheets verweisen, wird in einem Theme-Block der Basis ueberschrieben' do
+    tokens_file = File.join(Redmine::Plugin.find(:ccredmine_base).directory, 'assets', 'stylesheets', 'tokens.css')
+    skip 'tokens.css der Basis nicht gefunden' unless File.file?(tokens_file)
+    tokens = File.read(tokens_file, encoding: 'UTF-8')
+    theme_names = tokens.scan(/^body\.theme-[\w-]+\s*\{(.*?)\}/m).flatten.join("\n").scan(/(--rds-[\w-]+)\s*:/).flatten.uniq
+    used = Dir[File.join(PLUGIN_ROOT, 'assets/stylesheets/*.css')].flat_map do |file|
+      File.read(file, encoding: 'UTF-8').scan(/var\((--rds-[\w-]+)\)/).flatten
+    end.uniq
+    assert_empty used & theme_names, 'Diese Tokens aendern sich je nach Theme und duerfen nicht verwendet werden'
+  end
 end
