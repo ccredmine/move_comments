@@ -245,6 +245,16 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_equal [7], ids_in(edit_form(journal))
   end
 
+  # N1: Bestandsinstallation, deren gespeicherter Hash show_commented_tickets nicht enthaelt (Haken war entfernt):
+  # wie im Altstand (c250e21) gilt "aus"; die Vorgabe '1' darf nicht wieder einspringen.
+  test 'N1 F18 Fehlt show_commented_tickets im gespeicherten Hash, werden kommentierte Tickets nicht angeboten' do
+    Setting.plugin_redmine_move_comments = { 'show_user_tickets' => '1' }
+    Setting.clear_cache
+    mc_journal(Issue.find(2), "#{P} von dlopper", user: User.find(3))
+    journal = mc_journal(Issue.find(1), "#{P} Quelle", user: User.find(3))
+    assert_nil static_list(edit_form(journal))
+  end
+
   test 'F18 show_owned_tickets=1 nimmt dem Autor zugewiesene Tickets auf, auch ohne Kommentar' do
     mc_settings('show_user_tickets' => '1', 'show_owned_tickets' => '1', 'show_commented_tickets' => '0')
     journal = mc_journal(Issue.find(1), "#{P} Quelle", user: User.find(3))

@@ -25,12 +25,22 @@ class RedmineMoveCommentsTest < MoveCommentsUnitTestCase
     assert_not_same RedmineMoveComments::Settings.all, RedmineMoveComments::Settings.all
   end
 
-  test 'Settings: gespeicherte Teilwerte werden aus DEFAULTS ergaenzt' do
+  # N1: Altstand (c250e21) liest den gespeicherten Hash unveraendert; ein fehlender Schluessel ist "aus".
+  test 'N1 Settings: gespeicherte Teilwerte werden nicht aus DEFAULTS ergaenzt, fehlend heisst aus' do
     Setting.plugin_redmine_move_comments = { 'show_user_tickets' => '1' }
     Setting.clear_cache
     assert_equal '1', RedmineMoveComments::Settings['show_user_tickets']
-    assert_equal '1', RedmineMoveComments::Settings[:show_commented_tickets]
-    assert_equal RedmineMoveComments::Settings::DEFAULTS.keys.sort, RedmineMoveComments::Settings.all.keys.sort
+    assert_nil RedmineMoveComments::Settings[:show_commented_tickets]
+    assert_not RedmineMoveComments::Settings.bool('show_commented_tickets'), 'Vorgabe 1 darf bei fehlendem Schluessel nicht greifen'
+    assert_equal({ 'show_user_tickets' => '1' }, RedmineMoveComments::Settings.all)
+  end
+
+  test 'N1 Settings: ein ausgeschaltetes show_commented_tickets (Schluessel fehlt im Hash) bleibt aus' do
+    # Redmine speichert nur angehakte Kontrollkaestchen; ohne Haken fehlt der Schluessel.
+    Setting.plugin_redmine_move_comments = { 'show_owned_tickets' => '1' }
+    Setting.clear_cache
+    assert_not RedmineMoveComments::Settings.bool('show_commented_tickets')
+    assert_not RedmineMoveComments::Settings.bool('show_user_tickets')
   end
 
   test 'Settings: bool kennt 1 und true als an, alles andere als aus' do
@@ -95,9 +105,10 @@ class RedmineMoveCommentsTest < MoveCommentsUnitTestCase
     end
   end
 
-  test 'Settings: ein Fehler beim Lesen ergibt die Vorgabewerte' do
+  test 'Settings: ein Fehler beim Lesen ergibt einen leeren Hash (alles aus)' do
     Setting.stub(:plugin_redmine_move_comments, -> { raise StandardError, 'simuliert' }) do
-      assert_equal RedmineMoveComments::Settings::DEFAULTS, RedmineMoveComments::Settings.all
+      assert_equal({}, RedmineMoveComments::Settings.all)
+      assert_not RedmineMoveComments::Settings.bool('show_commented_tickets')
     end
   end
 

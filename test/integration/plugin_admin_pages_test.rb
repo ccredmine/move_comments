@@ -62,6 +62,16 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     assert_response :forbidden
   end
 
+  test 'N1 F02 Bestandsinstallation ohne gespeicherten Schluessel show_commented_tickets: Kontrollkaestchen ist nicht angehakt' do
+    log_user('admin', 'admin')
+    Setting.plugin_redmine_move_comments = { 'show_user_tickets' => '1' }
+    Setting.clear_cache
+    get SETTINGS_PATH
+    assert_response :success
+    assert_select 'input[type=checkbox][name="settings[show_commented_tickets]"]:not([checked])'
+    assert_select 'input[type=checkbox][name="settings[show_user_tickets]"][checked]'
+  end
+
   test 'F03 Speichern legt angehakte Optionen als 1 ab, nicht angehakte fehlen im Hash' do
     log_user('admin', 'admin')
     post SETTINGS_PATH, params: { settings: { show_user_tickets: '1', enable_ticket_search: '1', redirect_after_move: '1' } }

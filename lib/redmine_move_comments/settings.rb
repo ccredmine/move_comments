@@ -3,8 +3,9 @@
 module RedmineMoveComments
   # Zugriff auf die globalen Plugin-Einstellungen (Code-Standard Abschnitt 5). Gespeichert bleibt alles in
   # Setting.plugin_redmine_move_comments; die Schluessel sind Strings und aendern sich nicht.
-  # Redmine setzt die Vorgabewerte nur, wenn noch keine Zeile in der Datenbank liegt; bei Teilwerten
-  # ergaenzt `all` die fehlenden Schluessel aus DEFAULTS.
+  # Redmine setzt die Vorgabewerte nur, wenn noch keine Zeile in der Datenbank liegt (Neuinstallation). Ein
+  # gespeicherter Hash, dem ein Schluessel fehlt (Bestandsinstallation, ausgeschaltetes Kontrollkaestchen), wird
+  # NICHT aus DEFAULTS ergaenzt: ein fehlender Schluessel gilt wie im Altstand (c250e21) als aus.
   module Settings
     DEFAULTS = {
       'show_user_tickets'      => '0',
@@ -30,9 +31,10 @@ module RedmineMoveComments
       {}
     end
 
-    # Alle Schluessel: gespeicherte Werte vor DEFAULTS. Liefert jedes Mal einen neuen Hash.
+    # Alle gespeicherten Schluessel, ohne Ergaenzung aus DEFAULTS (fehlend = aus, wie im Altstand).
+    # Liefert jedes Mal einen neuen Hash.
     def all
-      DEFAULTS.merge(raw)
+      raw.dup
     end
 
     def [](key)
