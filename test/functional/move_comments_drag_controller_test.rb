@@ -139,10 +139,10 @@ class MoveCommentsDragControllerTest < MoveCommentsFunctionalTestCase
 
   # ---- Anmeldung und Hook-Kontext -------------------------------------------------------------
 
-  test 'K3 Anmeldung noetig: ohne Anmeldung 401, nichts passiert' do
+  test 'K3 Anmeldung noetig (require_login): ohne Anmeldung antwortet Redmine einer JSON-Anfrage mit 403, nichts passiert' do
     @request.session[:user_id] = nil
     move
-    assert_response :unauthorized
+    assert_response :forbidden
     assert_nothing_moved
   end
 
