@@ -19,7 +19,7 @@ class PluginAdminPagesTest < MoveCommentsIntegrationTestCase
     text = row.text
     assert_includes text, 'Redmine Move Comments plugin'
     assert_includes text, 'Redmine move comments plugin'
-    assert_includes text, '0.2.1'
+    assert_includes text, RedmineMoveComments::VERSION
     assert_includes text, 'Leander Kretschmer'
     assert_select row, 'a[href=?]', 'https://github.com/leanderkretschmer'
     assert_select row, 'a[href=?]', 'https://github.com/ccredmine/move_comments'

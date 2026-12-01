@@ -20,6 +20,8 @@
 //   liefern kann (Fehlerantwort 500, ungueltiges JSON). Die Such-Endpunkte antworten seit Q10/Q24 echt; alle anderen
 //   Tests laufen gegen den echten Server. Das Speichern (PUT /journals/:id) wird in den Pruefungstests F20 bis F24 abgefangen,
 //   damit nichts verschoben wird.
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   parseArgs, loadPlaywright, Env, Suite, assert, PREFIX, setPluginSettings, openEditForm, openAnotherEditForm, saveButton, until, stubJournalUpdate,
 } from './support.mjs';
@@ -51,13 +53,17 @@ function watchChecks(page) {
 
 // ---- Administration (F01 bis F03) ---------------------------------------------------------------------
 
-t('F01 Administration > Plugins: Eintrag mit Name, Version 0.2.1 und Autor', async (page, e) => {
+// Die Versionsnummer steht nur in lib/redmine_move_comments.rb (VERSION); der Test liest sie dort.
+const PLUGIN_VERSION = fs.readFileSync(fileURLToPath(new URL('../../lib/redmine_move_comments.rb', import.meta.url)), 'utf8')
+  .match(/VERSION = '(\d+\.\d+\.\d+)'/)[1];
+
+t('F01 Administration > Plugins: Eintrag mit Name, Version aus VERSION und Autor', async (page, e) => {
   await page.goto(e.url('/admin/plugins'), { waitUntil: 'domcontentloaded' });
   const row = page.locator('tr#plugin-redmine_move_comments');
   assert.equal(await row.count(), 1);
   const text = await row.innerText();
   assert.match(text, /Redmine Move Comments plugin/);
-  assert.match(text, /0\.2\.1/);
+  assert.ok(text.includes(PLUGIN_VERSION), `Version ${PLUGIN_VERSION} fehlt in der Plugin-Zeile`);
   assert.match(text, /Leander Kretschmer/);
 });
 

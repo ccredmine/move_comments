@@ -3,7 +3,7 @@
 # Namensraum des Plugins. Alles Weitere laedt Zeitwerk (lib/ und app/* sind im Autoload-Pfad).
 module RedmineMoveComments
   # Einzige Quelle der Versionsnummer; init.rb liest sie (Code-Standard Abschnitt 13).
-  VERSION = '0.2.1'
+  VERSION = '0.3.0'
 
   LOG_PREFIX = '[redmine_move_comments]'
 

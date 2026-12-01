@@ -3,7 +3,7 @@
 require File.expand_path('../test_helper', __dir__)
 
 # Bestandstests Registrierung, Vorgabewerte, Hook-Vertrag und Lokalisierung
-# (F01, F04, F42 Vertrag, F44(b), F45). Pinnen den Stand c250e21 (Version 0.2.1).
+# (F01, F04, F42 Vertrag, F44(b), F45). Pinnen den Stand c250e21 (die Version kommt aus RedmineMoveComments::VERSION).
 class PluginRegistrationTest < MoveCommentsUnitTestCase
   PLUGIN_ROOT = File.expand_path('../..', __dir__)
 
@@ -21,7 +21,6 @@ class PluginRegistrationTest < MoveCommentsUnitTestCase
     assert_equal 'Redmine Move Comments plugin', plugin.name
     assert_equal 'Redmine move comments plugin', plugin.description
     assert_equal RedmineMoveComments::VERSION, plugin.version
-    assert_equal '0.2.1', plugin.version
     assert_equal 'Leander Kretschmer', plugin.author
     assert_equal 'https://github.com/leanderkretschmer', plugin.author_url
     assert_equal 'https://github.com/ccredmine/move_comments', plugin.url
