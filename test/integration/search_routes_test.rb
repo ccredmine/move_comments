@@ -25,6 +25,6 @@ class SearchRoutesTest < MoveCommentsIntegrationTestCase
 
   test 'Q24 Der Controller selbst ist geladen (nur die Routen fehlen)' do
     assert_equal ApplicationController, MoveCommentsSearchController.superclass
-    assert_equal %w[check_issue_project issues], MoveCommentsSearchController.action_methods.to_a.sort
+    assert_equal %i[check_issue_project issues], MoveCommentsSearchController.public_instance_methods(false).sort
   end
 end

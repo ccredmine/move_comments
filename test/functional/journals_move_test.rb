@@ -66,7 +66,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
     assert_response :success
     assert_nil Journal.find(journal.id).notes
-    assert_includes response.body, %($("#change-#{journal.id}").attr('class'))
+    assert_includes response.body, %($("#change-#{journal.id}").attr('class', 'journal has-details');)
     assert_not_includes response.body, %($("#change-#{journal.id}").remove();)
     assert_equal 1, mc_moved_journals(@target, "#{P} mit Detail neu").size
   end
