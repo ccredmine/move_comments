@@ -31,7 +31,7 @@ class NeighbourConstantsTest < MoveCommentsUnitTestCase
   end
 
   test 'K5b Der Umhaengeblock fuer RedmineSendmailDispatch und MailHandlerJournalMail ist aus move_comments_hooks.rb entfernt' do
-    source = File.read(File.join(PLUGIN_ROOT, 'lib/move_comments_hooks.rb'))
+    source = code_lines(File.join(PLUGIN_ROOT, 'lib/move_comments_hooks.rb')).join("\n")
     assert_not_includes source, 'update_all'
     assert_not_includes source, 'RedmineSendmailDispatch'
     assert_not_includes source, 'MailHandlerJournalMail'
