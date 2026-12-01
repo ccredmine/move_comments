@@ -1,24 +1,31 @@
+<%# Q08: Das Partial kann mehrfach auf einer Seite stehen (ein Bearbeitungsformular je Kommentar). Alle IDs tragen die
+    Journal-ID als Suffix; der Formularparameter bleibt `new_issue_id`. %>
+<% mc_jid = (local_assigns[:journal_id] || SecureRandom.hex(4)).to_s %>
+<% mc_field_id = "new_issue_id_#{mc_jid}" %>
+<% mc_search_id = "ticket_search_#{mc_jid}" %>
+<% mc_list_id = "ticket-list-#{mc_jid}" %>
+<% mc_ac_id = "ticket-autocomplete-#{mc_jid}" %>
+<% mc_ac_list_id = "ticket-autocomplete-list-#{mc_jid}" %>
 <div style="margin-top: 15px; padding: 10px; border-top: 1px solid #e0e0e0; background: #fafafa;">
   <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
     <strong><%=h t('label_move_to_issue') %></strong>
-    <%= text_field_tag :new_issue_id, '', :placeholder => t('placeholder_move_comments_issue_id'), :style => 'width: 80px; padding: 3px;' %>
+    <%= text_field_tag :new_issue_id, '', :id => mc_field_id, :placeholder => t('placeholder_move_comments_issue_id'), :style => 'width: 80px; padding: 3px;' %>
     <% if defined?(enable_ticket_search) && enable_ticket_search %>
-      <%= text_field_tag :ticket_search, '', :placeholder => t('placeholder_search_tickets'),
+      <%= text_field_tag :ticket_search, '', :id => mc_search_id, :placeholder => t('placeholder_search_tickets'),
                          :style => 'width: 260px; padding: 3px; font-size: 12px;',
-                         :autocomplete => 'off',
-                         :oninput => 'autocompleteTickets(this.value)' %>
-      <div id="ticket-autocomplete" style="position: relative;">
-        <div id="ticket-autocomplete-list" style="position: absolute; background: white; border: 1px solid #ddd; width: 260px; max-height: 180px; overflow-y: auto; z-index: 9999; display: none; pointer-events: none;"></div>
+                         :autocomplete => 'off' %>
+      <div id="<%= mc_ac_id %>" style="position: relative;">
+        <div id="<%= mc_ac_list_id %>" style="position: absolute; background: white; border: 1px solid #ddd; width: 260px; max-height: 180px; overflow-y: auto; z-index: 9999; display: none; pointer-events: none;"></div>
       </div>
     <% end %>
   </div>
 
   <% if defined?(show_user_tickets) && show_user_tickets && defined?(user_tickets) && user_tickets.any? %>
     <div style="margin-top: 8px;">
-      <div id="ticket-list" style="max-height: 120px; overflow-y: auto; border: 1px solid #ddd; background: white;">
+      <div id="<%= mc_list_id %>" style="max-height: 120px; overflow-y: auto; border: 1px solid #ddd; background: white;">
         <% user_tickets.each do |ticket| %>
           <div class="ticket-item" style="padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #f0f0f0; font-size: 12px;"
-               onclick="document.getElementById('new_issue_id').value='<%= ticket[:id] %>';"
+               onclick="document.getElementById('<%= mc_field_id %>').value='<%= ticket[:id] %>';"
                onmouseover="this.style.backgroundColor='#e6f3ff';"
                onmouseout="this.style.backgroundColor='';">
             <div style="font-weight: bold; color: #169;">#<%= ticket[:id] %></div>
@@ -38,6 +45,9 @@
 
 <script>
 (function() {
+  var MC_FIELD_ID = <%= mc_field_id.to_json.html_safe %>;
+  var MC_SEARCH_ID = <%= mc_search_id.to_json.html_safe %>;
+  var MC_LIST_ID = <%= mc_ac_list_id.to_json.html_safe %>;
   var MC_ORIGIN_PROJECT_ID = <%= origin_project_id.to_i %>;
   var MC_ORIGIN_PROJECT_NAME = <%= origin_project_name.to_s.to_json.html_safe %>;
   var MC_LABELS = {
@@ -119,7 +129,7 @@
   // ── Form-Submit-Interceptor ───────────────────────────────────────────────
   var submittingAfterConfirmation = false;
 
-  function getIssueIdField() { return document.getElementById('new_issue_id'); }
+  function getIssueIdField() { return document.getElementById(MC_FIELD_ID); }
   function getParentForm() {
     var f = getIssueIdField();
     return f ? f.closest('form') : null;
@@ -205,8 +215,8 @@
 
   // ── Autocomplete ─────────────────────────────────────────────────────────
   <% if defined?(enable_ticket_search) && enable_ticket_search %>
-  window.autocompleteTickets = function(term) {
-    var list = document.getElementById('ticket-autocomplete-list');
+  var autocompleteTickets = function(term) {
+    var list = document.getElementById(MC_LIST_ID);
     if (!list) return;
     var trimmed = (term || '').trim();
     if (trimmed.length < 1) {
@@ -228,7 +238,7 @@
         var project = item.project ? (' — ' + item.project) : '';
         row.textContent = '#' + item.id + ' ' + (item.subject || '') + project;
         row.onclick = function() {
-          document.getElementById('new_issue_id').value = item.id;
+          document.getElementById(MC_FIELD_ID).value = item.id;
           list.style.display = 'none';
           list.innerHTML = '';
         };
@@ -246,9 +256,14 @@
     });
   };
 
+  var searchField = document.getElementById(MC_SEARCH_ID);
+  if (searchField) {
+    searchField.addEventListener('input', function() { autocompleteTickets(searchField.value); });
+  }
+
   document.addEventListener('click', function(e) {
-    var list = document.getElementById('ticket-autocomplete-list');
-    var input = document.getElementById('ticket_search');
+    var list = document.getElementById(MC_LIST_ID);
+    var input = document.getElementById(MC_SEARCH_ID);
     if (!list) return;
     if (!list.contains(e.target) && !(input && input.contains(e.target))) {
       list.style.display = 'none';

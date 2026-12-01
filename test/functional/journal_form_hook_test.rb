@@ -18,12 +18,22 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   def edit_form(journal)
     get :edit, params: { id: journal.id }, xhr: true
     assert_response :success
+    @journal_id = journal.id
     @html = mc_unescape_js(response.body)
     Nokogiri::HTML::DocumentFragment.parse(@html)
   end
 
+  # Q08: Alle IDs des Partials tragen die Journal-ID als Suffix
+  def field_id
+    "new_issue_id_#{@journal_id}"
+  end
+
+  def static_list(doc)
+    doc.at_css("#ticket-list-#{@journal_id}")
+  end
+
   def rows(doc)
-    doc.css('#ticket-list .ticket-item')
+    doc.css('.ticket-item')
   end
 
   def ids_in(doc)
@@ -36,7 +46,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     journal = mc_journal(Issue.find(1), "#{P} Formular")
     doc = edit_form(journal)
 
-    field = doc.at_css('input#new_issue_id')
+    field = doc.at_css("input##{field_id}")
     assert field, 'Feld new_issue_id fehlt'
     assert_equal 'new_issue_id', field['name']
     assert_equal 'text', field['type']
@@ -44,11 +54,11 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     assert_includes field['style'], 'width: 80px'
     assert_includes doc.text, 'Move comment to another issue'
 
-    assert_operator @html.index('id="new_issue_id"'), :<, @html.index('type="submit"')
+    assert_operator @html.index(%(id="#{field_id}")), :<, @html.index('type="submit"')
     # Vorgabe: keine Suche, keine Liste, kein Autocomplete-Skript
-    assert_nil doc.at_css('#ticket_search')
-    assert_nil doc.at_css('#ticket-autocomplete-list')
-    assert_nil doc.at_css('#ticket-list')
+    assert_nil doc.at_css('[id^="ticket_search"]')
+    assert_nil doc.at_css('[id^="ticket-autocomplete-list"]')
+    assert_nil static_list(doc)
     assert_not_includes @html, 'autocompleteTickets'
   end
 
@@ -98,26 +108,26 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     mc_settings('enable_ticket_search' => '1')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} Suche"))
 
-    search = doc.at_css('input#ticket_search')
+    search = doc.at_css("input#ticket_search_#{@journal_id}")
     assert search
     assert_equal 'Search tickets...', search['placeholder']
     assert_equal 'off', search['autocomplete']
-    assert_equal 'autocompleteTickets(this.value)', search['oninput']
+    assert_nil search['oninput'] # Q08: kein globales autocompleteTickets mehr, Listener am eigenen Feld
     assert_includes search['style'], 'width: 260px'
 
-    list = doc.at_css('#ticket-autocomplete-list')
+    list = doc.at_css("#ticket-autocomplete-list-#{@journal_id}")
     assert list
     assert_includes list['style'], 'display: none'
     assert_includes list['style'], 'pointer-events: none'
     assert_includes list['style'], 'z-index: 9999'
-    assert_includes @html, 'window.autocompleteTickets = function'
+    assert_not_includes @html, 'window.autocompleteTickets'
     assert_includes @html, "/move_comments_search/issues?term="
   end
 
   test 'F07 Mit enable_ticket_search=0 fehlen Feld, Container und Skript' do
     doc = edit_form(mc_journal(Issue.find(1), "#{P} ohne Suche"))
-    assert_nil doc.at_css('#ticket_search')
-    assert_nil doc.at_css('#ticket-autocomplete')
+    assert_nil doc.at_css('[id^="ticket_search"]')
+    assert_nil doc.at_css('[id^="ticket-autocomplete"]')
     assert_not_includes @html, 'window.autocompleteTickets'
   end
 
@@ -129,23 +139,23 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
     mc_journal(long, "#{P} Kommentar lang")
     doc = edit_form(mc_journal(Issue.find(1), "#{P} Liste"))
 
-    assert doc.at_css('#ticket-list')
+    assert static_list(doc)
     assert_includes doc.text, 'Click to select'
     row = rows(doc).find { |r| r.at_css('div').text == "##{long.id}" }
     assert row
     assert_equal 45, row.css('div')[1].text.length # truncate auf 45 Zeichen
     assert row.css('div')[1].text.end_with?('...')
-    assert_includes row['onclick'], "document.getElementById('new_issue_id').value='#{long.id}'"
+    assert_includes row['onclick'], "document.getElementById('#{field_id}').value='#{long.id}'"
   end
 
   test 'F17 Mit show_user_tickets=0 (Vorgabe) oder leerer Auswahl keine Liste und kein Hinweis' do
     doc = edit_form(mc_journal(Issue.find(1), "#{P} keine Liste"))
-    assert_nil doc.at_css('#ticket-list')
+    assert_nil static_list(doc)
     assert_not_includes doc.text, 'Click to select'
 
     mc_settings('show_user_tickets' => '1', 'show_commented_tickets' => '0', 'show_owned_tickets' => '0')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} leere Auswahl"))
-    assert_nil doc.at_css('#ticket-list')
+    assert_nil static_list(doc)
     assert_not_includes doc.text, 'Click to select'
   end
 
@@ -209,14 +219,37 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   test 'F19 Mit show_project_info=1 steht der Projektname in der Ticketliste, sonst nicht' do
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '1')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} mit Projekt"))
-    info = doc.css('#ticket-list .ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') }
+    info = doc.css('.ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') }
     assert_not_empty info
     assert(info.all? { |d| d.text == 'eCookbook' })
     assert_includes info.first['style'], '#666'
 
     mc_settings('show_user_tickets' => '1', 'show_project_info' => '0')
     doc = edit_form(mc_journal(Issue.find(1), "#{P} ohne Projekt"))
-    assert doc.at_css('#ticket-list')
-    assert_empty(doc.css('#ticket-list .ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') })
+    assert static_list(doc)
+    assert_empty(doc.css('.ticket-item div').select { |d| d['style'].to_s.include?('font-size: 10px') })
+  end
+
+  # ---- Q08 ------------------------------------------------------------------------------
+
+  test 'Q08 Alle IDs des Formularblocks sind je Journal eindeutig (Journal-ID als Suffix), der Parametername bleibt' do
+    mc_settings('enable_ticket_search' => '1', 'show_user_tickets' => '1')
+    mc_journal(Issue.find(2), "#{P} Basis der Ticketliste")
+    first = mc_journal(Issue.find(1), "#{P} Eins")
+    doc1 = edit_form(first)
+    second = mc_journal(Issue.find(1), "#{P} Zwei")
+    doc2 = edit_form(second)
+
+    ids1 = doc1.css('[id]').map { |e| e['id'] }
+    ids2 = doc2.css('[id]').map { |e| e['id'] }
+    assert_empty ids1 & ids2, 'zwei Formulare auf einer Seite duerfen keine ID teilen'
+    assert_equal ids1.size, ids1.uniq.size
+    [first, second].zip([ids1, ids2]).each do |journal, ids|
+      %W[new_issue_id_#{journal.id} ticket_search_#{journal.id} ticket-autocomplete-#{journal.id}
+         ticket-autocomplete-list-#{journal.id} ticket-list-#{journal.id}].each do |id|
+        assert_includes ids, id
+      end
+    end
+    assert_equal 'new_issue_id', doc2.at_css("input#new_issue_id_#{second.id}")['name']
   end
 end

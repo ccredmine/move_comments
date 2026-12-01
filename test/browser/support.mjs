@@ -235,7 +235,13 @@ export async function setPluginSettings(env, values) {
 export async function openEditForm(page, env, issueId, journalId) {
   await page.goto(env.url(`/issues/${issueId}`), { waitUntil: 'domcontentloaded' });
   await page.locator(`#change-${journalId} a.icon-edit`).first().evaluate((a) => a.click());
-  await page.waitForSelector(`#journal-${journalId}-form #new_issue_id`, { state: 'visible' });
+  await page.waitForSelector(`#journal-${journalId}-form input[name="new_issue_id"]`, { state: 'visible' });
+}
+
+// Weiteres Bearbeiten-Formular auf derselben Seite oeffnen (ohne neu zu laden): mehrere Formulare gleichzeitig (Q08).
+export async function openAnotherEditForm(page, journalId) {
+  await page.locator(`#change-${journalId} a.icon-edit`).first().evaluate((a) => a.click());
+  await page.waitForSelector(`#journal-${journalId}-form input[name="new_issue_id"]`, { state: 'visible' });
 }
 
 export function saveButton(page, journalId) {

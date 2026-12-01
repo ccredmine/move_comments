@@ -48,6 +48,7 @@ class MoveCommentsHooks < Redmine::Hook::Listener
     context[:controller].render_to_string(
       partial: 'notes_edit',
       locals: {
+        journal_id: context[:journal]&.id,
         user_tickets: user_tickets,
         show_user_tickets: show_user_tickets_enabled?,
         enable_ticket_search: ticket_search_enabled?,

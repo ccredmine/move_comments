@@ -21,7 +21,7 @@
 //   Tests laufen gegen den echten Server. Das Speichern (PUT /journals/:id) wird in den Pruefungstests F20 bis F24 abgefangen,
 //   damit nichts verschoben wird.
 import {
-  parseArgs, loadPlaywright, Env, Suite, assert, PREFIX, setPluginSettings, openEditForm, saveButton, until, stubJournalUpdate,
+  parseArgs, loadPlaywright, Env, Suite, assert, PREFIX, setPluginSettings, openEditForm, openAnotherEditForm, saveButton, until, stubJournalUpdate,
 } from './support.mjs';
 
 const opt = parseArgs();
@@ -91,14 +91,14 @@ t('F05 Bearbeiten-Formular: Ueberschrift, Feld "new_issue_id" mit Platzhalter "I
   await openEditForm(page, e, f.source, f.journal);
   const form = page.locator(`#journal-${f.journal}-form`);
   assert.match(await form.innerText(), HEADING);
-  const field = form.locator('input#new_issue_id');
+  const field = form.locator('input[name="new_issue_id"]');
   assert.equal(await field.getAttribute('placeholder'), 'ID...');
   assert.equal(await field.getAttribute('name'), 'new_issue_id');
   const order = await form.evaluate((el) => {
-    const all = Array.from(el.querySelectorAll('input#new_issue_id, input[type="submit"]'));
+    const all = Array.from(el.querySelectorAll('input[name="new_issue_id"], input[type="submit"]'));
     return all.map((x) => x.id || x.type);
   });
-  assert.deepEqual(order.slice(0, 2), ['new_issue_id', 'submit']);
+  assert.deepEqual(order.slice(0, 2), [`new_issue_id_${f.journal}`, 'submit']);
 });
 
 t('F06 Ohne Bearbeitungsrecht (Reporter) gibt es keinen Bearbeiten-Link und die Aktion antwortet 403', async (page, e) => {
@@ -116,11 +116,11 @@ t('F06 Ohne Bearbeitungsrecht (Reporter) gibt es keinen Bearbeiten-Link und die 
 t('F07 Mit enable_ticket_search=1 (Seed) erscheint das Suchfeld mit Platzhalter und leerem versteckten Ergebnis-Container', async (page, e) => {
   const f = await e.fixture('F07');
   await openEditForm(page, e, f.source, f.journal);
-  const search = page.locator('input#ticket_search');
+  const search = page.locator(`input#ticket_search_${f.journal}`);
   assert.equal(await search.count(), 1);
   assert.match(await search.getAttribute('placeholder'), /Search tickets\.\.\.|Tickets durchsuchen\.\.\./);
   assert.equal(await search.getAttribute('autocomplete'), 'off');
-  assert.equal(await page.locator('#ticket-autocomplete-list').isVisible(), false);
+  assert.equal(await page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), false);
 });
 
 t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellprojekt, aufsteigend nach ID, hoechstens 15, Projektname, Klick uebernimmt die ID', async (page, e) => {
@@ -129,7 +129,7 @@ t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellproj
   const prev = await setPluginSettings(e, { show_user_tickets: true, show_project_info: true });
   try {
     await openEditForm(page, e, f.source, f.journal);
-    const list = page.locator('#ticket-list .ticket-item');
+    const list = page.locator(`#ticket-list-${f.journal} .ticket-item`);
     const n = await list.count();
     assert.ok(n >= 2 && n <= 15, `Anzahl ${n}`);
     const ids = await list.evaluateAll((els) => els.map((x) => Number(x.querySelector('div').textContent.trim().slice(1))));
@@ -141,10 +141,44 @@ t('F17 F18 F19 Ticketliste (show_user_tickets=1, show_project_info=1): Quellproj
     assert.ok(projects.every((p) => p === e.alpha.name), projects.join(','));
     assert.match(await page.locator(`#journal-${f.journal}-form`).innerText(), /Click to select|Klicken zum Ausw[aä]hlen/);
     await list.first().click();
-    assert.equal(await page.inputValue('#new_issue_id'), String(ids[0]));
+    assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), String(ids[0]));
   } finally {
     await setPluginSettings(e, prev);
   }
+});
+
+// ---- Mehrere Formulare (Q08) ---------------------------------------------------------------------------
+
+t('Q08 Zwei offene Bearbeitungsformulare: keine doppelten IDs, Auswahl und Projektwarnung wirken nur im eigenen Formular', async (page, e) => {
+  const f = await e.fixture('Q08');
+  const second = await e.addNote(f.source, `${PREFIX} Q08 zweiter Kommentar ${Date.now()}`);
+  await openEditForm(page, e, f.source, f.journal);
+  await openAnotherEditForm(page, second);
+  const dups = await page.evaluate(() => {
+    const count = {};
+    document.querySelectorAll('[id]').forEach((x) => { count[x.id] = (count[x.id] || 0) + 1; });
+    return Object.keys(count).filter((k) => count[k] > 1);
+  });
+  assert.deepEqual(dups, [], 'doppelte IDs auf der Seite');
+  // Suche und Auswahl im zweiten Formular fuellen nur dessen Feld
+  await page.locator(`#ticket_search_${second}`).pressSequentially(String(f.sameTarget));
+  await until(() => page.locator(`#ticket-autocomplete-list-${second}`).isVisible(), 'Trefferliste im zweiten Formular');
+  assert.equal(await page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), false);
+  await page.locator(`#ticket-autocomplete-list-${second} > div`).first().click();
+  assert.equal(await page.inputValue(`#new_issue_id_${second}`), String(f.sameTarget));
+  assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), '');
+  // Die Projektwarnung gilt auch im zweiten Formular, das erste sendet ohne Rueckfrage
+  const callsFirst = await stubJournalUpdate(page, f.journal);
+  const callsSecond = await stubJournalUpdate(page, second);
+  await page.fill(`#new_issue_id_${second}`, String(f.otherTarget));
+  await saveButton(page, second).click();
+  await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog fuer das zweite Formular');
+  assert.equal(callsSecond.length, 0);
+  await page.click('#mc-warn-cancel');
+  await saveButton(page, f.journal).click();
+  await until(() => callsFirst.length === 1, 'erstes Formular sendet ohne Ziel');
+  assert.ok(!callsFirst[0].get('new_issue_id'));
+  assert.equal(await page.locator('#mc-warn-overlay').count(), 1, 'der Dialog existiert nur einmal');
 });
 
 // ---- Autocomplete (F08, F09, Q24) -------------------------------------------------------------------------
@@ -154,33 +188,33 @@ t('F08 Tippen im Suchfeld fragt /move_comments_search/issues mit term und projec
   const seen = [];
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/move_comments_search/issues') seen.push(u); });
   await openEditForm(page, e, f.source, f.journal);
-  await page.locator('#ticket_search').pressSequentially(String(f.sameTarget));
-  await until(() => page.locator('#ticket-autocomplete-list').isVisible(), 'Trefferliste');
+  await page.locator(`#ticket_search_${f.journal}`).pressSequentially(String(f.sameTarget));
+  await until(() => page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), 'Trefferliste');
   const last = seen[seen.length - 1];
   assert.equal(last.searchParams.get('term'), String(f.sameTarget));
   assert.equal(last.searchParams.get('project_id'), String(e.alpha.id));
   assert.ok(seen.length >= String(f.sameTarget).length, 'bei jedem Zeichen eine Anfrage, ohne Verzoegerung');
-  const row = page.locator('#ticket-autocomplete-list > div').first();
+  const row = page.locator(`#ticket-autocomplete-list-${f.journal} > div`).first();
   assert.equal(await row.innerText(), `#${f.sameTarget} ${PREFIX} F08 Ziel gleiches Projekt \u2014 ${e.alpha.name}`);
   await row.click();
-  assert.equal(await page.inputValue('#new_issue_id'), String(f.sameTarget));
-  assert.equal(await page.locator('#ticket-autocomplete-list').isVisible(), false);
+  assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), String(f.sameTarget));
+  assert.equal(await page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), false);
   // leeres Feld (nach trim) versteckt die Liste und fragt nichts ab
   const before = seen.length;
-  await page.locator('#ticket_search').fill('   ');
+  await page.locator(`#ticket_search_${f.journal}`).fill('   ');
   assert.equal(seen.length, before);
 });
 
 t('F08 Textsuche im Betreff liefert nur Tickets des Quellprojekts; Klick ausserhalb versteckt die Trefferliste', async (page, e) => {
   const f = await e.fixture('F08b');
   await openEditForm(page, e, f.source, f.journal);
-  await page.locator('#ticket_search').fill('F08b Ziel');
-  await until(() => page.locator('#ticket-autocomplete-list').isVisible(), 'Trefferliste');
-  const texts = await page.locator('#ticket-autocomplete-list > div').allInnerTexts();
+  await page.locator(`#ticket_search_${f.journal}`).fill('F08b Ziel');
+  await until(() => page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), 'Trefferliste');
+  const texts = await page.locator(`#ticket-autocomplete-list-${f.journal} > div`).allInnerTexts();
   assert.ok(texts.some((x) => x.startsWith(`#${f.sameTarget} `)), 'Ticket im Quellprojekt gefunden');
   assert.ok(!texts.some((x) => x.startsWith(`#${f.otherTarget} `)), 'Ticket eines anderen Projekts bleibt aussen vor (project_id)');
   await page.locator('h2').first().click();
-  await until(async () => !(await page.locator('#ticket-autocomplete-list').isVisible()), 'Liste versteckt');
+  await until(async () => !(await page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible()), 'Liste versteckt');
 });
 
 t('F09 Stub: Fehlerantwort (500) und ungueltiges JSON verstecken die Liste ohne Meldung (Client-Logik gegen Stub-Antwort)', async (page, e) => {
@@ -189,11 +223,11 @@ t('F09 Stub: Fehlerantwort (500) und ungueltiges JSON verstecken die Liste ohne 
   for (const [status, body] of [[500, '{"error":"x"}'], [200, 'kein json']]) {
     await page.unroute('**/move_comments_search/issues**').catch(() => {});
     await stubJson(page, '**/move_comments_search/issues**', status, body);
-    await page.locator('#ticket_search').fill('');
-    await page.locator('#ticket_search').pressSequentially('ab');
+    await page.locator(`#ticket_search_${f.journal}`).fill('');
+    await page.locator(`#ticket_search_${f.journal}`).pressSequentially('ab');
     await page.waitForTimeout(300);
-    assert.equal(await page.locator('#ticket-autocomplete-list').isVisible(), false, `Status ${status}`);
-    assert.equal(await page.locator('#ticket-autocomplete-list').innerHTML(), '');
+    assert.equal(await page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), false, `Status ${status}`);
+    assert.equal(await page.locator(`#ticket-autocomplete-list-${f.journal}`).innerHTML(), '');
   }
   assert.equal(page.dialogs.length, 0);
 });
@@ -209,8 +243,8 @@ t('Q24 F08 F23 Die Such-Endpunkte sind erreichbar: JSON-Antworten mit Anmeldung,
   const r3 = await page.request.get(e.url('/move_comments_search/check_issue_project?issue_id=99999999'), { headers: { Accept: 'application/json' } });
   assert.equal(r3.status(), 404);
   await openEditForm(page, e, f.source, f.journal);
-  await page.locator('#ticket_search').pressSequentially(String(f.sameTarget));
-  await until(() => page.locator('#ticket-autocomplete-list').isVisible(), 'Trefferliste (vorher blieb das Suchfeld wegen 404 leer)');
+  await page.locator(`#ticket_search_${f.journal}`).pressSequentially(String(f.sameTarget));
+  await until(() => page.locator(`#ticket-autocomplete-list-${f.journal}`).isVisible(), 'Trefferliste (vorher blieb das Suchfeld wegen 404 leer)');
 });
 
 // ---- Pruefung beim Speichern (F20 bis F24) -----------------------------------------------------------------
@@ -220,7 +254,7 @@ t('F21 Ziel in anderem Projekt: Warn-Dialog mit Texten (Pruefung am echten Serve
   const calls = await stubJournalUpdate(page, f.journal);
   const checks = watchChecks(page);
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.otherTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.otherTarget));
   await saveButton(page, f.journal).click();
   await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog');
   assert.equal(checks[0].searchParams.get('issue_id'), String(f.otherTarget));
@@ -230,7 +264,7 @@ t('F21 Ziel in anderem Projekt: Warn-Dialog mit Texten (Pruefung am echten Serve
   assert.equal(calls.length, 0, 'vor der Bestaetigung wird nichts gesendet');
   await page.click('#mc-warn-cancel');
   assert.equal(await page.locator('#mc-warn-overlay').isVisible(), false);
-  assert.equal(await page.inputValue('#new_issue_id'), String(f.otherTarget));
+  assert.equal(await page.inputValue(`#new_issue_id_${f.journal}`), String(f.otherTarget));
   assert.equal(calls.length, 0);
   assert.equal(await page.locator(`#journal-${f.journal}-form`).isVisible(), true);
 });
@@ -239,7 +273,7 @@ t('F22 "Trotzdem verschieben" sendet das Formular mit new_issue_id (Pruefung am 
   const f = await e.fixture('F22');
   const calls = await stubJournalUpdate(page, f.journal);
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.otherTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.otherTarget));
   await saveButton(page, f.journal).click();
   await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog');
   await page.click('#mc-warn-ok');
@@ -253,7 +287,7 @@ t('F20 Ziel im selben Projekt: keine Rueckfrage, das Formular wird sofort gesend
   const calls = await stubJournalUpdate(page, f.journal);
   const checks = watchChecks(page);
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.sameTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.sameTarget));
   await saveButton(page, f.journal).click();
   await until(() => calls.length === 1, 'gesendete Anfrage');
   assert.equal(checks.length, 1);
@@ -278,7 +312,7 @@ t('F23 Scheitert die Pruefung (unbekanntes Ticket, 404), wird das Formular ohne 
   const calls = await stubJournalUpdate(page, f.journal);
   const checks = watchChecks(page);
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', '99999999');
+  await page.fill(`#new_issue_id_${f.journal}`, '99999999');
   await saveButton(page, f.journal).click();
   await until(() => calls.length === 1, 'gesendete Anfrage');
   assert.equal(calls[0].get('new_issue_id'), '99999999');
@@ -291,14 +325,14 @@ t('F24 Enter im ID-Feld verhindert den Standard-Submit und startet die Pruefung 
   const calls = await stubJournalUpdate(page, f.journal);
   const checks = watchChecks(page);
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.otherTarget));
-  await page.press('#new_issue_id', 'Enter');
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.otherTarget));
+  await page.press(`#new_issue_id_${f.journal}`, 'Enter');
   await until(() => page.locator('#mc-warn-overlay').isVisible(), 'Warn-Dialog nach Enter');
   assert.equal(checks.length, 1);
   assert.equal(calls.length, 0);
   await page.click('#mc-warn-cancel');
-  await page.fill('#new_issue_id', '');
-  await page.press('#new_issue_id', 'Enter');
+  await page.fill(`#new_issue_id_${f.journal}`, '');
+  await page.press(`#new_issue_id_${f.journal}`, 'Enter');
   await until(() => calls.length === 1, 'normale Speicherung bei leerem Feld');
   assert.equal(checks.length, 1, 'bei leerem Feld keine Pruefung');
 });
@@ -310,7 +344,7 @@ t('F25 F26 Verschieben ueber die Oberflaeche: Kommentar verschwindet im Quelltic
   await openEditForm(page, e, f.source, f.journal);
   const edited = `${f.notes} bearbeitet`;
   await page.fill(`#journal_${f.journal}_notes`, edited);
-  await page.fill('#new_issue_id', String(f.sameTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.sameTarget));
   await saveButton(page, f.journal).click();
   await until(async () => (await page.locator(`#change-${f.journal}`).count()) === 0, 'Kommentar im Quellticket entfernt');
   assert.equal(page.dialogs.length, 0, 'keine Erfolgsmeldung und kein Alert');
@@ -330,7 +364,7 @@ t('F25 F26 Verschieben ueber die Oberflaeche: Kommentar verschwindet im Quelltic
 t('F36 Verschieben legt keinen Verschiebe-Eintrag an: weder im Quell- noch im Zielticket', async (page, e) => {
   const f = await e.fixture('F36');
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.sameTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.sameTarget));
   await saveButton(page, f.journal).click();
   await until(async () => (await page.locator(`#change-${f.journal}`).count()) === 0, 'Kommentar entfernt');
   const source = await e.journals(f.source);
@@ -345,7 +379,7 @@ t('F37 redirect_after_move=1: Nach dem Verschieben wechselt der Browser auf das 
   const prev = await setPluginSettings(e, { redirect_after_move: true });
   try {
     await openEditForm(page, e, f.source, f.journal);
-    await page.fill('#new_issue_id', String(f.sameTarget));
+    await page.fill(`#new_issue_id_${f.journal}`, String(f.sameTarget));
     await saveButton(page, f.journal).click();
     await until(() => new URL(page.url()).pathname === `/issues/${f.sameTarget}`, 'Weiterleitung auf das Zielticket');
   } finally {
@@ -356,7 +390,7 @@ t('F37 redirect_after_move=1: Nach dem Verschieben wechselt der Browser auf das 
 t('F37 redirect_after_move=0 (Vorgabe): Der Browser bleibt auf dem Quellticket', async (page, e) => {
   const f = await e.fixture('F37b');
   await openEditForm(page, e, f.source, f.journal);
-  await page.fill('#new_issue_id', String(f.sameTarget));
+  await page.fill(`#new_issue_id_${f.journal}`, String(f.sameTarget));
   await saveButton(page, f.journal).click();
   await until(async () => (await page.locator(`#change-${f.journal}`).count()) === 0, 'Kommentar entfernt');
   await page.waitForTimeout(300);
@@ -368,7 +402,7 @@ t('F38 Ungueltige Ziel-ID: Alert mit der ID, Bearbeitung bleibt gespeichert, nic
   await openEditForm(page, e, f.source, f.journal);
   const edited = `${f.notes} nur bearbeitet`;
   await page.fill(`#journal_${f.journal}_notes`, edited);
-  await page.fill('#new_issue_id', '99999999');
+  await page.fill(`#new_issue_id_${f.journal}`, '99999999');
   await saveButton(page, f.journal).click();
   await until(() => page.dialogs.length === 1, 'Alert');
   assert.match(page.dialogs[0], /99999999/);
@@ -397,7 +431,8 @@ t('F44 Ticketseite und Bearbeiten-Formular laden ohne Fehler (Fallback-Dateien g
   const res = await page.goto(e.url(`/issues/${f.source}`), { waitUntil: 'domcontentloaded' });
   assert.equal(res.status(), 200);
   await openEditForm(page, e, f.source, f.journal);
-  assert.equal(await page.locator('input#new_issue_id').count(), 1);
+  assert.equal(await page.locator('input[name="new_issue_id"]').count(), 1);
+  assert.equal(await page.locator(`input#new_issue_id_${f.journal}`).count(), 1);
 });
 
 t('F45 Sprachen: deutsche und englische Oberflaeche zeigen die jeweilige Ueberschrift (Benutzersprache des Kontos admin)', async (page, e) => {
