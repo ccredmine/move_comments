@@ -85,8 +85,7 @@ class JournalFormHookTest < MoveCommentsFunctionalTestCase
   test 'Q09 Mit relative_url_root (Redmine unter /redmine) tragen die Adressen das Praefix' do
     mc_settings('enable_ticket_search' => '1')
     journal = mc_journal(Issue.find(1), "#{P} Unterpfad")
-    @request.env['SCRIPT_NAME'] = '/redmine'
-    block = edit_form(journal).at_css("#mc-move-#{journal.id}")
+    block = mc_with_relative_url_root('/redmine') { edit_form(journal) }.at_css("#mc-move-#{journal.id}")
     assert_equal '/redmine/move_comments_search/check_issue_project', block['data-mc-check-url']
     assert_equal '/redmine/move_comments_search/issues', block['data-mc-search-url']
   end
