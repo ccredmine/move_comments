@@ -62,7 +62,8 @@ try {
   jnInstalled = (await probe.locator('tr#plugin-redmine_journal_navigator').count()) > 0;
   const probeIssue = await env.createIssue(env.alpha, 'Betriebsart (Erkennung)');
   await probe.goto(env.url(`/issues/${probeIssue}`), { waitUntil: 'domcontentloaded' });
-  legacy = /\/(javascripts|stylesheets)\/comment_move\.(js|css)/.test(await probe.content());
+  // Mit Asset-Pipeline heisst die Datei z. B. comment_move-a4e475c5.css (Fingerabdruck), ohne comment_move.css
+  legacy = /\/comment_move(-[0-9a-f]+)?\.(js|css)\b/.test(await probe.content());
   await probe.close();
 } catch (err) {
   console.log(`FEHLER  Vorbereitung\n        ${err && err.message ? err.message : err}`);
