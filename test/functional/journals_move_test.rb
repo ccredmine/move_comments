@@ -53,8 +53,6 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_equal 2, moved.first.user_id
     # Der Kern entfernt die Zeile aus der Quellticket-Seite, es gibt keine Erfolgsmeldung
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
-    # Q27: der Kommentar ist weg, der Hinweis weicht auf den Verlauf (#history) aus
-    assert_includes response.body, "$('#history')"
     assert_empty flash.to_h
     assert_not_includes response.body, 'alert('
   end
@@ -215,7 +213,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
   test 'Q27 F38 Der Hinweis ist ein flash error im Kommentar, HTML in der ID wird nicht ausgefuehrt, Erfolg bleibt window.location' do
     journal = mc_journal(@source, "#{P} Flash")
-    bad = '<img src=x onerror=alert(1)>'
+    bad = '<img src=x onerror=boom>'
     update(journal, "#{P} Flash", new_issue_id: bad)
     assert_response :success
     assert_wrong_target_flash(CGI.escapeHTML(bad), journal)
@@ -246,7 +244,7 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
 
   # ---- F39 ------------------------------------------------------------------------------
 
-  test 'Q07 F39 Leerer Text mit Ziel-ID: nichts wird verschoben, der Alert meldet es, kein Folge-Hook, Journal bleibt mit leerer Notiz' do
+  test 'Q07 F39 Leerer Text mit Ziel-ID: nichts wird verschoben, der Hinweis meldet es, kein Folge-Hook, Journal bleibt mit leerer Notiz' do
     journal = mc_journal(@source, "#{P} wird geleert")
     assert_no_difference 'Journal.count' do
       update(journal, '', new_issue_id: @target.id)
@@ -255,6 +253,8 @@ class JournalsMoveTest < MoveCommentsFunctionalTestCase
     assert_equal '', Journal.find(journal.id).notes.to_s
     assert_wrong_target_flash("#{@target.id}")
     assert_includes response.body, %($("#change-#{journal.id}").remove();)
+    # Q27: der Kommentar ist weg, der Hinweis weicht auf den Verlauf (#history) aus
+    assert_includes response.body, "$('#history')"
     assert_empty MoveCommentsTestRecorder.calls
   end
 
